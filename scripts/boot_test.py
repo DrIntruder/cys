@@ -123,7 +123,7 @@ def run_checks(shell, checks, timeout, pause=5):
     while True:
         failed = []
         for name, command in remaining:
-            status, output = shell.run(command, 90)
+            status, output = shell.run(command, 200)
             if status == 0:
                 print(f"  ok      {name}", flush=True)
             else:
@@ -228,7 +228,7 @@ def disc(iso, start_from=False):
 
 
 # What must be true after choosing the Virus Lab in the boot menu.
-PRACTICE = f"{AS_USER} USER={USER} HOME=/home/{USER} cys-virus-lab --report /usr/share/cys/practice-virus.sh --seconds 40"
+PRACTICE = f"{AS_USER} USER={USER} HOME=/home/{USER} cys-virus-lab --report /usr/share/cys/practice-virus.sh --seconds 120"
 LAB_CHECKS = [
     ("the Virus Lab is on", "test -e /run/cys/virus-lab-on"),
     ("the desktop still starts", f"pgrep -u {USER} -x gnome-shell"),

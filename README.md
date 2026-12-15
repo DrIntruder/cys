@@ -3,8 +3,8 @@
 A Linux system that protects an ordinary person's computer from the moment it is installed, with nothing to configure.
 It is based on Debian 13 and uses the GNOME desktop.
 
-**Status: milestone 1 of 5.** Cys starts as a live system so you can look at it. It cannot be installed yet, and the
-security features are not in it yet. Do not rely on it to protect anything.
+**Status: alpha, live system only.** The firewall, scam guard and Cys Center work. Cys cannot be installed yet, so disk
+encryption, automatic updates and AppArmor are not active. Do not rely on it to protect anything.
 
 ## Build it on GitHub
 
@@ -46,6 +46,22 @@ Unzip `cys-iso-amd64`, then create a virtual machine:
 
 Cys signs in by itself. If you are asked, the user is `harry` and the password is `live`. Nothing is saved when the
 virtual machine shuts down.
+
+## Test a virus in the Virus Lab
+
+The Virus Lab is a start-up option with every protection off, so a file can do whatever it likes while Cys watches. It
+opens only when Cys runs from its ISO inside a virtual machine. On a real computer the protections stay on.
+
+1. In your virtual machine program, disconnect the network adapter and turn off shared folders, shared clipboard and USB
+   sharing. Cys turns its own side off too, but a virus with full control could turn that back on.
+2. Put the file on a disc image. On a Mac: `hdiutil makehybrid -iso -joliet -o sample.iso folder-with-the-file`.
+   Attach it as a second CD drive.
+3. Start the virtual machine and choose **Virus Lab** in the boot menu within five seconds.
+4. Open **Virus Lab** from the start menu. Try the practice virus first. It is harmless and shows what a report looks like.
+5. When you finish, choose **Wipe and Restart**.
+
+A virtual machine is a strong wall, not a perfect one, and a quiet report does not prove a file is safe. Only test files
+you are allowed to have.
 
 ## Build it on your own computer
 
