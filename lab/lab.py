@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as work:
         for _ in range(30):
             if sh.run("getent hosts deb.debian.org")[0] == 0: break
             time.sleep(2)
-        print(sh.run("wget -qO /root/guest.sh http://10.0.2.2:8000/guest.sh && bash /root/guest.sh", 400)[1])
+        print(sh.run("python3 -c \"import urllib.request as u; [u.urlretrieve('http://10.0.2.2:8000/'+f,'/root/'+f) for f in ('guest.sh','files.tar')]\" && bash /root/guest.sh", 400)[1])
         sh.run("systemctl isolate graphical.target", 60)
         print(b.run_checks(sh, b.CHECKS[:1], 120))
         time.sleep(15); show(m, "1-desktop")
