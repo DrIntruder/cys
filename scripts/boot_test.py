@@ -23,7 +23,7 @@ from pathlib import Path
 from PIL import Image, ImageChops
 
 ROOT = Path(__file__).resolve().parent.parent
-WALLPAPER = ROOT / "config/includes.chroot_after_packages/usr/share/backgrounds/cys/cys-light.png"
+WALLPAPER = ROOT / "config/includes.chroot_after_packages/usr/share/backgrounds/cys/cys.jpg"
 
 # What differs between an Intel or AMD PC and an ARM machine.
 PLATFORMS = {
@@ -46,19 +46,21 @@ PLATFORMS = {
     },
 }
 
-AS_LIVE = ("runuser -u live -- env XDG_RUNTIME_DIR=/run/user/$(id -u live) "
-           "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u live)/bus ")
+USER = "harry"
+AS_USER = (f"runuser -u {USER} -- env XDG_RUNTIME_DIR=/run/user/$(id -u {USER}) "
+           f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u {USER})/bus ")
+EXTENSIONS = ["arcmenu@arcmenu.com", "cys-desktop@cys", "dash-to-panel@jderose9.github.com", "ding@rastersoft.com"]
 
 # What must be true of the running system: description, shell command.
 CHECKS = [
-    ("GNOME is running for the live user", "pgrep -u live -x gnome-shell"),
+    ("GNOME is running", f"pgrep -u {USER} -x gnome-shell"),
     ("the session uses Wayland",
      "for s in $(loginctl --no-legend list-sessions | awk '{print $1}'); do "
      "loginctl show-session $s -p Type --value; done | grep -x wayland"),
-    ("the taskbar extension is active",
-     AS_LIVE + "gnome-extensions info dash-to-panel@jderose9.github.com | grep -E 'ACTIVE|ENABLED'"),
+    *((f"{name} is active", f"{AS_USER} gnome-extensions info {name} | grep -w ACTIVE") for name in EXTENSIONS),
+    ("the desktop icons are in place", f"ls /home/{USER}/Desktop/ | grep 'Cys Store'"),
     ("the Cys wallpaper is the default",
-     AS_LIVE + "gsettings get org.gnome.desktop.background picture-uri | grep backgrounds/cys/"),
+     AS_USER + "gsettings get org.gnome.desktop.background picture-uri | grep backgrounds/cys/"),
     ("the system calls itself Cys", "grep -x ID=cys /etc/os-release"),
     ("updates cannot undo the name", "dpkg-divert --list /usr/lib/os-release | grep os-release.debian"),
     ("the Cys start-up screen is selected", "grep -x Theme=cys /etc/plymouth/plymouthd.conf"),
@@ -129,7 +131,10 @@ def run_checks(shell, checks, timeout, pause=5):
 
 
 def match_fraction(screen, wallpaper):
-    """How much of the screen shows the wallpaper, from 0 to 1. Ignores the taskbar."""
+    """How much of the wallpaper's bright parts are on the screen, from 0 to 1.
+
+    Most of the wallpaper is nearly black, so dark areas would match any dark screen.
+    """
     size = (160, 90)
     width, height = screen.size
     # GNOME's "zoom" fills the screen and crops what does not fit.
@@ -141,7 +146,8 @@ def match_fraction(screen, wallpaper):
     difference = ImageChops.difference(screen.convert("RGB").resize(size), expected)
     red, green, blue = difference.crop((0, 0, 160, 80)).split()
     largest = ImageChops.lighter(ImageChops.lighter(red, green), blue)
-    return sum(largest.histogram()[:14]) / (160 * 80)
+    bright = expected.convert("L").crop((0, 0, 160, 80)).point(lambda value: 255 if value > 48 else 0)
+    return sum(largest.histogram(bright)[:24]) / bright.histogram()[255]
 
 
 def accelerator(platform):
@@ -234,7 +240,7 @@ def check_system(platform, iso, output, timeout):
         kernel, initrd = extract_kernel(iso, files)
         serial = Path(work) / "serial.sock"
         arguments = [*disc(iso), "-kernel", str(kernel), "-initrd", str(initrd), "-append",
-                     "boot=live components username=live hostname=cys "
+                     f"boot=live components username={USER} user-fullname={USER} hostname=cys "
                      f"systemd.debug_shell={platform['serial']}",
                      "-serial", f"unix:{serial},server=on,wait=off"]
         with Machine(platform, arguments, work) as machine:

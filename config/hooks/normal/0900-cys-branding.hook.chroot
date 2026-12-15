@@ -13,9 +13,24 @@ replace() {
 replace /usr/lib/os-release < /usr/share/cys/os-release
 # live-build puts its own Debian copy in /etc while it works. Point back at ours.
 ln -sf ../usr/lib/os-release /etc/os-release
-printf 'Cys 1 (alpha) \\n \\l\n\n' | replace /etc/issue
-printf 'Cys 1 (alpha)\n' | replace /etc/issue.net
+printf 'CYS Linux 1 (alpha) \\n \\l\n\n' | replace /etc/issue
+printf 'CYS Linux 1 (alpha)\n' | replace /etc/issue.net
 : > /etc/motd
+
+replace /etc/skel/.face < /usr/share/cys/avatar.png
+
+# The blue folder for Files, and the Cys summary in new terminals.
+install -d /usr/local/share/applications
+sed -e 's/^Icon=.*/Icon=cys-files/' /usr/share/applications/org.gnome.Nautilus.desktop \
+	> /usr/local/share/applications/org.gnome.Nautilus.desktop
+grep -q CYS_SHOWN /etc/skel/.bashrc || cat >> /etc/skel/.bashrc <<'BASHRC'
+
+# Show the Cys summary once in each new terminal window.
+if [ -t 1 ] && [ -z "$CYS_SHOWN" ]; then
+	export CYS_SHOWN=1
+	fastfetch
+fi
+BASHRC
 
 dconf update
 gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor

@@ -1,0 +1,7 @@
+{
+  "uuid": "cys-desktop@cys",
+  "name": "Cys Desktop",
+  "description": "The Cys clock, quick settings panel and colours.",
+  "shell-version": ["48"],
+  "version-name": "1"
+}

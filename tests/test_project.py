@@ -32,7 +32,7 @@ def test_no_windows_line_endings():
     files = subprocess.run(["git", "ls-files", "-co", "--exclude-standard"], cwd=ROOT,
                            capture_output=True, text=True, check=True).stdout.split()
     assert files
-    assert [f for f in files if not f.endswith(".png") and b"\r\n" in (ROOT / f).read_bytes()] == []
+    assert [f for f in files if not f.endswith((".png", ".jpg")) and b"\r\n" in (ROOT / f).read_bytes()] == []
 
 
 @pytest.fixture

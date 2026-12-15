@@ -17,7 +17,8 @@ apt-get update
 apt-get install --yes --no-install-recommends live-build debootstrap ca-certificates
 
 # A copy that went through Windows or a web upload can lose execute permissions.
-chmod 0755 auto/config scripts/*.sh config/hooks/normal/0900-cys-branding.hook.chroot
+chmod 0755 auto/config scripts/*.sh config/hooks/normal/0900-cys-branding.hook.chroot \
+	config/includes.chroot_after_packages/usr/libexec/cys-desktop-icons
 # Files copied into the image keep their owner, and system files must belong to root.
 chown -R root:root config
 chmod -R u=rwX,go=rX config

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=Cys Store
+Comment=Find and install apps
+Exec=gnome-software %U
+Icon=cys-store
+Terminal=false
+Type=Application
+Categories=GNOME;GTK;System;PackageManager;
+Keywords=Updates;Upgrade;Sources;Repositories;Install;Uninstall;Program;Software;App;Store;
+StartupNotify=true
+MimeType=x-scheme-handler/appstream;x-scheme-handler/apt;x-scheme-handler/snap;
+DBusActivatable=true

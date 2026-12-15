@@ -3,11 +3,14 @@
 <wallpapers>
   <wallpaper deleted="false">
     <name>Cys</name>
-    <filename>/usr/share/backgrounds/cys/cys-light.png</filename>
-    <filename-dark>/usr/share/backgrounds/cys/cys-dark.png</filename-dark>
+    <filename>/usr/share/backgrounds/cys/cys.jpg</filename>
     <options>zoom</options>
-    <shade_type>solid</shade_type>
-    <pcolor>#12303a</pcolor>
-    <scolor>#12303a</scolor>
+    <pcolor>#060a24</pcolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Cys without logo</name>
+    <filename>/usr/share/backgrounds/cys/cys-plain.jpg</filename>
+    <options>zoom</options>
+    <pcolor>#060a24</pcolor>
   </wallpaper>
 </wallpapers>

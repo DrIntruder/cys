@@ -44,7 +44,7 @@ Unzip `cys-iso-amd64`, then create a virtual machine:
 
 ## Signing in
 
-Cys signs in by itself. If you are asked, the user is `live` and the password is `live`. Nothing is saved when the
+Cys signs in by itself. If you are asked, the user is `harry` and the password is `live`. Nothing is saved when the
 virtual machine shuts down.
 
 ## Build it on your own computer
