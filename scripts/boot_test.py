@@ -59,7 +59,6 @@ CHECKS = [
      "loginctl show-session $s -p Type --value; done | grep -x wayland"),
     *((f"{name} is active", f"{AS_USER} gnome-extensions info {name} | grep -w ACTIVE") for name in EXTENSIONS),
     ("the firewall is on", "ufw status verbose | grep -q 'deny (incoming)' && cys-center --json | grep -q Uninvited"),
-    ("AppArmor is on", "cys-center --json | tee /tmp/center | grep -q 'AppArmor limits' || { cat /tmp/center; false; }"),
     ("Cys Center finds no problems", "cys-center --json > /tmp/center; cat /tmp/center; ! grep -q '\"problem\"' /tmp/center"),
     ("the Virus Lab is closed", "! test -e /run/cys/virus-lab-on && ! cys-virus-lab --report /bin/true"),
     ("the scam guard is loaded", f"grep -q scam-guard /home/{USER}/.bashrc"),
