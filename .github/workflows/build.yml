@@ -24,7 +24,7 @@ jobs:
       - run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends python3-pytest python3-pil shellcheck \
-            qemu-system-x86 qemu-system-arm ovmf
+            qemu-system-x86 qemu-system-arm ovmf ipxe-qemu
       - run: shellcheck auto/config scripts/*.sh config/hooks/normal/*-cys-*.hook.chroot
       - run: python3 -m pytest -q tests
 
@@ -74,7 +74,7 @@ jobs:
         include:
           - { architecture: amd64, runner: ubuntu-24.04, packages: qemu-system-x86 ovmf, timeout: 300 }
           # GitHub's ARM machines have no hardware virtualisation, so this one is slow.
-          - { architecture: arm64, runner: ubuntu-24.04-arm, packages: qemu-system-arm qemu-efi-aarch64, timeout: 2400 }
+          - { architecture: arm64, runner: ubuntu-24.04-arm, packages: qemu-system-arm qemu-efi-aarch64 ipxe-qemu, timeout: 2400 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:
