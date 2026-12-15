@@ -1,0 +1,47 @@
+/* Cys colours. Violet #8a3bff, blue #2f6bff, panels #0c0f24. */
+
+/* Clock on the wallpaper */
+.cys-desktop-clock { spacing: 24px; color: #f4f4ff; }
+.cys-desktop-time { font-size: 46pt; font-weight: 400; }
+.cys-desktop-date { font-size: 14pt; color: #d9d9f2; }
+.cys-desktop-line { width: 2px; background-color: rgba(214, 214, 245, 0.45); margin: 8px 0; }
+
+/* Taskbar */
+#panel { font-weight: 500; }
+.cys-taskbar-clock { padding: 0 8px; }
+.cys-taskbar-time { font-size: 11pt; font-weight: 600; text-align: center; }
+.cys-taskbar-date { font-size: 9.5pt; font-weight: 400; text-align: center; color: #cfcfe8; }
+
+/* Menus that open from the taskbar */
+.quick-settings, .popup-menu-content, .datemenu-popover, .candidate-popup-content {
+  background-color: rgba(12, 15, 36, 0.97);
+  border: 1px solid rgba(138, 91, 255, 0.45);
+  color: #f1f1ff;
+}
+.quick-settings { border-radius: 20px; padding: 18px; }
+.cys-user { spacing: 14px; padding: 2px 4px 6px 4px; }
+.cys-user-name { font-size: 14pt; font-weight: 600; }
+.cys-user-status { font-size: 10pt; color: #35d46a; }
+.cys-user-status.offline { color: #a6a6c4; }
+.cys-actions { spacing: 2px; border-top: 1px solid rgba(255, 255, 255, 0.12); padding-top: 10px; margin-top: 4px; }
+.cys-action { border-radius: 10px; padding: 11px 10px; color: #f1f1ff; }
+.cys-action:hover, .cys-action:focus { background-color: rgba(138, 59, 255, 0.28); }
+.cys-action-label { padding-left: 14px; font-weight: 500; }
+
+.quick-toggle, .quick-toggle-has-menu, .message, .calendar, .events-button, .world-clocks-button, .weather-button {
+  background-color: #20214a;
+  border-radius: 12px;
+}
+.quick-toggle:hover, .message:hover, .events-button:hover { background-color: #2b2c60; }
+.quick-toggle:checked { background-color: #6a2bf0; color: #ffffff; }
+.quick-toggle:checked:hover { background-color: #7d42ff; }
+.quick-toggle-menu { background-color: #191b3d; }
+.slider, .level {
+  -barlevel-height: 5px;
+  -barlevel-background-color: rgba(255, 255, 255, 0.16);
+  -barlevel-active-background-color: #8a3bff;
+  -slider-handle-radius: 9px;
+  color: #a565ff;
+}
+.notification-banner { background-color: rgba(12, 15, 36, 0.97); border: 1px solid rgba(138, 91, 255, 0.55); }
+.calendar-day.calendar-today { background-color: #8a3bff; }

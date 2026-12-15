@@ -1,0 +1,27 @@
+#!/bin/sh
+# Fills a new user's desktop with the usual places. Runs once for each user.
+set -e
+done_file=${XDG_CONFIG_HOME:-$HOME/.config}/cys/desktop-icons-created
+[ ! -e "$done_file" ] || exit 0
+
+xdg-user-dirs-update
+desktop=$(xdg-user-dir DESKTOP)
+[ "$desktop" != "$HOME" ] || exit 0
+
+# name, icon, command
+shortcut() {
+	file=$desktop/$1.desktop
+	printf '[Desktop Entry]\nType=Application\nName=%s\nIcon=%s\nExec=%s\nTerminal=false\n' "$1" "$2" "$3" > "$file"
+	chmod 0755 "$file"
+	gio set "$file" metadata::trusted true
+}
+
+shortcut "Computer" computer "nautilus computer:///"
+shortcut "Cys Store" cys-store "gnome-software"
+shortcut "Documents" folder-documents "nautilus $(xdg-user-dir DOCUMENTS)"
+shortcut "Pictures" folder-pictures "nautilus $(xdg-user-dir PICTURES)"
+shortcut "Music" folder-music "nautilus $(xdg-user-dir MUSIC)"
+shortcut "Videos" folder-videos "nautilus $(xdg-user-dir VIDEOS)"
+
+mkdir -p "${done_file%/*}"
+: > "$done_file"

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Cys desktop icons
+Exec=/usr/libexec/cys-desktop-icons
+NoDisplay=true
+OnlyShowIn=GNOME;

@@ -1,0 +1,21 @@
+/* Cys colours for apps */
+@define-color accent_bg_color #7a35ff;
+@define-color accent_fg_color #ffffff;
+@define-color accent_color #b08cff;
+@define-color window_bg_color #101228;
+@define-color window_fg_color #f1f1ff;
+@define-color view_bg_color #0b0d20;
+@define-color view_fg_color #f1f1ff;
+@define-color headerbar_bg_color #14172f;
+@define-color headerbar_fg_color #f1f1ff;
+@define-color headerbar_backdrop_color #101228;
+@define-color sidebar_bg_color #14172f;
+@define-color sidebar_fg_color #f1f1ff;
+@define-color sidebar_backdrop_color #121530;
+@define-color secondary_sidebar_bg_color #121530;
+@define-color card_bg_color #1b1e3d;
+@define-color card_fg_color #f1f1ff;
+@define-color dialog_bg_color #171a36;
+@define-color dialog_fg_color #f1f1ff;
+@define-color popover_bg_color #1a1d3b;
+@define-color popover_fg_color #f1f1ff;

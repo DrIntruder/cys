@@ -1,5 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
-  <path d="M100.800 83.600 A42 42 0 1 1 100.800 44.400" fill="none" stroke="#f2b84b" stroke-width="15" stroke-linecap="round"/>
-  <path d="M82.400 77 A22.500 22.500 0 1 1 82.400 51" fill="none" stroke="#f4efe4" stroke-width="10" stroke-linecap="round"/>
-  <circle cx="64" cy="64" r="7.500" fill="#f2b84b"/>
+  <defs>
+    <linearGradient id="r" x1="0" y1="1" x2="1" y2="0.2"><stop offset="0" stop-color="#7b5cff"/><stop offset="0.55" stop-color="#7a35ff"/><stop offset="1" stop-color="#b01cff"/></linearGradient>
+    <linearGradient id="b" x1="0" y1="0" x2="1" y2="0.3"><stop offset="0" stop-color="#8a3bff"/><stop offset="1" stop-color="#6a1fff"/></linearGradient>
+  </defs>
+  <g transform="translate(-26 -10.500) scale(0.2640)">
+    <path d="M498 284 L404 134 Q352 72 298 130 L141 342 C104 398 132 455 190 455 L236 455 C206 428 210 372 236 338 L328 226 C356 194 388 200 408 214 Q452 244 498 284 Z" fill="url(#r)"/>
+    <path d="M234 405 Q276 388 318 364 Q462 354 558 410 Q530 438 492 455 L238 455 Q231 430 234 405 Z" fill="url(#b)"/>
+  </g>
 </svg>
