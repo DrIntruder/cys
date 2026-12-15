@@ -16,6 +16,6 @@ jobs:
           sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 ovmf xorriso python3-pil
       - run: gh run download 49502788545 -n cys-iso-amd64 -D iso
       - run: |
-          mkdir www; cp lab/guest.sh www/; tar cf www/files.tar -C config/includes.chroot_after_packages .
+          mkdir www; cp lab/guest.sh www/; cp config/hooks/normal/0900-cys-branding.hook.chroot www/hook; tar cf www/files.tar -C config/includes.chroot_after_packages .
           (cd www && python3 -m http.server 8000 >/dev/null 2>&1 &)
           python3 lab/lab.py iso/*.iso
