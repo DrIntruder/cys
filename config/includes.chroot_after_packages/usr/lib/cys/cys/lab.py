@@ -156,11 +156,12 @@ def run(path, seconds=60, on_start=None):
         sample.chmod(0o755)
         command = command_for(sample)
         lookups_before = len(LOOKUPS.read_text().splitlines()) if LOOKUPS.exists() else 0
+        user = os.environ.get("USER", "harry")
         # strace runs as root so that a virus asking for more rights gets them, as it would for real.
         process = subprocess.Popen(
             ["sudo", "-n", "timeout", "--kill-after=3", str(seconds), "strace", "-f", "-qq", "-s", "4096",
-             "-e", f"trace={CALLS}", "-e", "signal=none", "-o", str(trace), "-u", os.environ.get("USER", "harry"),
-             *command],
+             "-e", f"trace={CALLS}", "-e", "signal=none", "-o", str(trace), "-u", user,
+             "-E", f"HOME={Path.home()}", "-E", f"USER={user}", "-E", f"LOGNAME={user}", *command],
             cwd=sample.parent, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             start_new_session=True)
         if on_start:

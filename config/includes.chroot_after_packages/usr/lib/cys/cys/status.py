@@ -52,6 +52,8 @@ def app_limits():
         return Check("App limits", UNKNOWN, "Cys could not check AppArmor")
     if enabled == "Y" and service == "active":
         return Check("App limits", OK, "AppArmor limits what system programs can touch")
+    if is_live():  # Debian does not use AppArmor in systems that run from an ISO
+        return Check("App limits", LATER, "Start once Cys is installed")
     return Check("App limits", PROBLEM, "AppArmor is off", "app-limits")
 
 
