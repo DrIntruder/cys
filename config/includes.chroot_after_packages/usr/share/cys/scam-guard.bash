@@ -36,5 +36,8 @@ _cys_scam_guard() {
 
 if [[ $- == *i* && ! -e /run/cys/virus-lab-on ]]; then
 	bind -x '"\C-x\C-y": _cys_scam_guard'
-	bind '"\C-m": "\C-x\C-y\C-j"'
+	bind '"\C-x\C-a": accept-line'
+	# Both ways a line can end. Text typed or pasted early arrives with the second.
+	bind '"\C-m": "\C-x\C-y\C-x\C-a"'
+	bind '"\C-j": "\C-x\C-y\C-x\C-a"'
 fi
