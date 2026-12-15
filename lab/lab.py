@@ -17,10 +17,10 @@ for mode in ("normal", "lab"):
         print(sh.run("python3 -c \"import urllib.request as u; [u.urlretrieve('http://10.0.2.2:8000/'+f,'/root/'+f) for f in ('guest.sh','files.tar','hook')]\" && bash /root/guest.sh", 400)[1])
         if mode == "lab":
             print(sh.run("systemctl stop NetworkManager ufw apparmor unattended-upgrades; aa-teardown; ip addr flush dev $(ip -o link | awk -F': ' '!/lo:/{print $2; exit}'); sed 's/^boot/cys.viruslab boot/' /proc/cmdline >/dev/null; /usr/libexec/cys-virus-lab-setup; echo setup $?; systemctl start cys-fake-dns; ls /run/cys; cat /etc/resolv.conf")[1])
-        else: print(sh.run("systemctl start ufw; systemctl is-active ufw apparmor; systemctl status apparmor | head -8; /usr/libexec/cys-virus-lab-setup; rm -rf /run/cys")[1])
+        else: print(sh.run("systemctl start ufw; systemctl is-active ufw apparmor; systemctl cat apparmor | grep -i condition; /usr/libexec/cys-virus-lab-setup; rm -rf /run/cys")[1])
         sh.run("systemctl isolate graphical.target", 60); b.run_checks(sh, b.CHECKS[:1], 120); time.sleep(14)
         if mode == "normal":
-            print(b.run_checks(sh, b.CHECKS[1:], 20)); sh.run(LIVE + "setsid -f cys-center"); time.sleep(9); show(m, "1-center")
+            print(b.run_checks(sh, b.CHECKS[1:], 20)); sh.run(LIVE + "setsid -f cys-center"); time.sleep(9); show(m, "1-center"); [m.press("tab") or time.sleep(.3) for _ in range(6)]; m.press("ret"); time.sleep(3); show(m, "1b-hacked")
             print(sh.run(LIVE + "timeout 5 cys-center 2>&1 | tail -5; cys-center --json")[1])
             sh.run("cd /home/harry; " + LIVE + "setsid -f gnome-terminal"); time.sleep(8)
             for c in "curl spc x dot sh spc shift+backslash spc bash".split():
@@ -32,5 +32,5 @@ for mode in ("normal", "lab"):
         else:
             show(m, "3-lab-desktop"); print(b.run_checks(sh, b.LAB_CHECKS, 20))
             print(sh.run("cat /tmp/report")[1]); sh.run(LIVE + "setsid -f cys-virus-lab"); time.sleep(8); show(m, "4-lab")
-            m.press("tab"); time.sleep(.3); m.press("tab"); time.sleep(.3); m.press("ret"); time.sleep(14); show(m, "5-report")
+            [m.press("tab") or time.sleep(.3) for _ in range(3)]; m.press("ret"); time.sleep(14); show(m, "5-report")
             print(sh.run(LIVE + "timeout 5 cys-virus-lab 2>&1 | tail -5")[1])
