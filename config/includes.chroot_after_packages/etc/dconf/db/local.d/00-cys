@@ -10,13 +10,62 @@ primary-color='#12303a'
 picture-uri='file:///usr/share/backgrounds/cys/cys-dark.png'
 primary-color='#12303a'
 
+[org/gnome/desktop/interface]
+color-scheme='prefer-dark'
+accent-color='teal'
+icon-theme='Papirus-Dark'
+clock-format='24h'
+clock-show-date=true
+clock-show-weekday=true
+enable-hot-corners=false
+show-battery-percentage=true
+
 [org/gnome/desktop/wm/preferences]
 button-layout='appmenu:minimize,maximize,close'
 
+[org/gnome/mutter]
+edge-tiling=true
+dynamic-workspaces=true
+center-new-windows=true
+
 [org/gnome/shell]
-enabled-extensions=['dash-to-panel@jderose9.github.com']
-favorite-apps=['firefox-esr.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.TextEditor.desktop', 'org.gnome.Settings.desktop']
+enabled-extensions=['dash-to-panel@jderose9.github.com', 'arcmenu@arcmenu.com']
+favorite-apps=['org.gnome.Nautilus.desktop', 'firefox-esr.desktop', 'org.gnome.TextEditor.desktop', 'org.gnome.Calculator.desktop', 'org.gnome.Settings.desktop']
 welcome-dialog-last-shown-version='9999'
 
 [org/gnome/shell/extensions/dash-to-panel]
+hide-overview-on-startup=true
+extension-version=68
+panel-sizes='{"0":52}'
+panel-element-positions='{"0":[{"element":"showAppsButton","visible":false,"position":"stackedTL"},{"element":"activitiesButton","visible":false,"position":"stackedTL"},{"element":"leftBox","visible":true,"position":"centerMonitor"},{"element":"taskbar","visible":true,"position":"centerMonitor"},{"element":"centerBox","visible":true,"position":"stackedBR"},{"element":"rightBox","visible":true,"position":"stackedBR"},{"element":"dateMenu","visible":true,"position":"stackedBR"},{"element":"systemMenu","visible":true,"position":"stackedBR"},{"element":"desktopButton","visible":false,"position":"stackedBR"}]}'
+panel-side-margins=8
+panel-top-bottom-margins=8
+panel-side-padding=6
+global-border-radius=3
+trans-use-custom-bg=true
+trans-bg-color='#0d242c'
+trans-use-custom-opacity=true
+trans-panel-opacity=0.88
+appicon-margin=3
+appicon-padding=7
+highlight-appicon-hover-border-radius=10
+focus-highlight-color='#4f9da2'
+focus-highlight-opacity=28
+dot-style-focused='DASHES'
+dot-style-unfocused='DOTS'
+dot-color-override=true
+dot-color-1='#f2b84b'
+dot-color-2='#f2b84b'
+dot-color-3='#f2b84b'
+dot-color-4='#f2b84b'
+dot-size=3
+
+[org/gnome/shell/extensions/arcmenu]
+menu-layout='Eleven'
+menu-button-appearance='Icon'
+menu-button-icon='Custom_Icon'
+custom-menu-button-icon='/usr/share/icons/hicolor/scalable/apps/cys.svg'
+custom-menu-button-icon-size=32.0
+menu-button-position-offset=0
+position-in-panel='Left'
 hide-overview-on-startup=true
