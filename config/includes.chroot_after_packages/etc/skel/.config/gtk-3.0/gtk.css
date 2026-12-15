@@ -1,0 +1,5 @@
+/* Cys colours for older apps, such as the terminal's title bar */
+@define-color accent_bg_color #7a35ff;
+headerbar, .titlebar { background-image: none; background-color: #14172f; border-color: #0b0d20; box-shadow: none; color: #f1f1ff; }
+headerbar button, .titlebar button { background-image: none; background-color: transparent; border-color: transparent; box-shadow: none; }
+headerbar button:hover, .titlebar button:hover { background-color: rgba(138, 59, 255, 0.30); }

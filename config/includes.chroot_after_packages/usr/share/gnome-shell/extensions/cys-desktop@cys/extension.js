@@ -62,7 +62,7 @@ export default class CysDesktop extends Extension {
         const now = GLib.DateTime.new_now_local();
         this._labels.forEach(([label, format]) => label.set_text(now.format(format)));
         this._taskbarClock?.clutter_text.set_markup(
-            `<b>${now.format(TIME)}</b>\n<span size="88%">${now.format(DATE)}</span>`);
+            `<span weight="600">${now.format(TIME)}</span>\n<span size="88%">${now.format(DATE)}</span>`);
     }
 
     _label(format, styleClass) {

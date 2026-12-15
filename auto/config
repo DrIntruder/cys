@@ -32,7 +32,7 @@ lb config noauto \
 	--binary-image "$image" \
 	--bootloaders "$bootloaders" \
 	--uefi-secure-boot "$secure_boot" \
-	--bootappend-live "boot=live components quiet splash username=live hostname=cys" \
+	--bootappend-live "boot=live components quiet splash username=harry user-fullname=harry hostname=cys" \
 	--firmware-chroot false \
 	--firmware-binary false \
 	--memtest none \

@@ -84,7 +84,8 @@ menu-item-hover-bg-color='rgba(122,53,255,0.38)'
 menu-item-hover-fg-color='rgb(255,255,255)'
 menu-item-active-bg-color='rgb(106,43,240)'
 menu-item-active-fg-color='rgb(255,255,255)'
-pinned-apps=[{'id': 'firefox-esr.desktop'}, {'id': 'org.gnome.Nautilus.desktop'}, {'id': 'org.gnome.Terminal.desktop'}, {'id': 'org.gnome.Software.desktop'}, {'id': 'org.gnome.TextEditor.desktop'}, {'id': 'org.gnome.Calculator.desktop'}, {'id': 'org.gnome.Calendar.desktop'}, {'id': 'org.gnome.Settings.desktop'}]
+pinned-apps=[{'id': 'firefox-esr.desktop'}, {'id': 'libreoffice-startcenter.desktop'}, {'id': 'org.gnome.Terminal.desktop'}, {'id': 'org.gnome.Nautilus.desktop'}, {'id': 'vlc.desktop'}, {'id': 'gimp.desktop'}, {'id': 'org.gnome.Calculator.desktop'}, {'id': 'org.gnome.Calendar.desktop'}, {'id': 'org.gnome.TextEditor.desktop'}, {'id': 'org.gnome.Software.desktop'}, {'id': 'org.gnome.SystemMonitor.desktop'}, {'id': 'org.gnome.Settings.desktop'}]
+category-icon-type='Full_Color'
 
 [org/gnome/shell/extensions/ding]
 show-home=true

@@ -10,13 +10,36 @@ locales
 # Desktop
 gnome-core
 gdm3
+gnome-shell-extension-arc-menu
 gnome-shell-extension-dash-to-panel
+gnome-shell-extension-desktop-icons-ng
+fonts-inter
+papirus-icon-theme
+xdg-user-dirs
+
+# Apps
 firefox-esr
+fastfetch
+gimp
+gnome-calculator
+gnome-calendar
+gnome-software
+gnome-system-monitor
+gnome-terminal
+libreoffice-calc
+libreoffice-gnome
+libreoffice-impress
+libreoffice-writer
+vlc
+
+# Fits the screen to the window in VMware. Does nothing elsewhere.
+open-vm-tools-desktop
 
 # Start-up screen
 plymouth
 plymouth-themes
 
-# Used by the branding hook and the boot test
+# Used by the branding hook, the desktop icons and the boot test
 dconf-cli
 gtk-update-icon-cache
+libglib2.0-bin
