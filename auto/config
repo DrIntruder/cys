@@ -1,0 +1,25 @@
+#!/bin/sh
+# The live-build options for Cys. Run through scripts/build.sh.
+set -e
+
+lb config noauto \
+	--mode debian \
+	--distribution trixie \
+	--architectures amd64 \
+	--archive-areas "main" \
+	--security true \
+	--updates true \
+	--binary-image iso-hybrid \
+	--bootloaders "syslinux,grub-efi" \
+	--uefi-secure-boot enable \
+	--bootappend-live "boot=live components quiet splash username=live hostname=cys" \
+	--firmware-chroot false \
+	--firmware-binary false \
+	--memtest none \
+	--debian-installer none \
+	--checksums sha256 \
+	--image-name cys \
+	--iso-application "Cys" \
+	--iso-publisher "Cys project" \
+	--iso-volume "CYS_1_ALPHA" \
+	"${@}"

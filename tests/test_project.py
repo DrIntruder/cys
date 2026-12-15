@@ -1,0 +1,89 @@
+"""Checks on the project files. They need no ISO and take a few seconds."""
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+IMAGE = ROOT / "config/includes.chroot_after_packages"
+
+
+def test_every_wallpaper_setting_points_at_a_file_in_the_image():
+    defaults = (IMAGE / "etc/dconf/db/local.d/00-cys").read_text()
+    paths = re.findall(r"file://(/[^']+)", defaults)
+    assert len(paths) == 3
+    for path in paths:
+        assert Image.open(IMAGE / path.lstrip("/")).size == (2560, 1440)
+
+
+def test_os_release_keeps_the_fields_update_tools_read():
+    text = (IMAGE / "usr/share/cys/os-release").read_text()
+    fields = dict(line.split("=", 1) for line in text.splitlines())
+    assert fields["ID"] == "cys"
+    assert fields["ID_LIKE"] == "debian"
+    assert fields["VERSION_CODENAME"] == "trixie"
+    assert "Debian" not in fields["NAME"] + fields["PRETTY_NAME"]
+
+
+def test_no_windows_line_endings():
+    files = subprocess.run(["git", "ls-files", "-co", "--exclude-standard"], cwd=ROOT,
+                           capture_output=True, text=True, check=True).stdout.split()
+    assert files
+    assert [f for f in files if not f.endswith(".png") and b"\r\n" in (ROOT / f).read_bytes()] == []
+
+
+@pytest.fixture
+def project(tmp_path):
+    """A project with a stand-in for live-build's stock boot menu."""
+    (tmp_path / "config").mkdir()
+    shutil.copytree(ROOT / "branding", tmp_path / "branding")
+    stock = tmp_path / "stock"
+    for name, content in {
+        "isolinux/isolinux.cfg": "include menu.cfg\ndefault vesamenu.c32\nprompt 0\ntimeout 0\n",
+        "syslinux_common/splash.svg": "<svg>stock</svg>",
+        "grub-pc/config.cfg": "set default=0\n",
+        "grub-pc/splash.png": "stock",
+    }.items():
+        path = stock / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    return tmp_path
+
+
+def prepare(project, stock="stock"):
+    return subprocess.run([ROOT / "scripts/prepare_bootloaders.sh", stock], cwd=project,
+                          capture_output=True, text=True)
+
+
+def test_boot_menu_gets_the_cys_splash_and_a_timeout(project):
+    result = prepare(project)
+    assert (result.returncode, result.stdout) == (0, "")
+    menu = project / "config/bootloaders"
+    assert (menu / "syslinux_common/splash.svg").read_bytes() == (ROOT / "branding/splash.svg").read_bytes()
+    assert (menu / "grub-pc/splash.png").read_bytes() == (ROOT / "branding/splash.png").read_bytes()
+    bios = (menu / "isolinux/isolinux.cfg").read_text().splitlines()
+    assert [line for line in bios if line.startswith("timeout")] == ["timeout 50"]
+    assert (menu / "grub-pc/config.cfg").read_text().endswith("set default=0\nset timeout=5\n")
+
+
+def test_preparing_the_boot_menu_twice_changes_nothing(project):
+    prepare(project)
+    first = (project / "config/bootloaders/grub-pc/config.cfg").read_text()
+    prepare(project)
+    assert (project / "config/bootloaders/grub-pc/config.cfg").read_text() == first
+
+
+def test_missing_menu_files_are_reported(project):
+    shutil.rmtree(project / "stock/grub-pc")
+    result = prepare(project)
+    assert result.returncode == 0
+    assert "::warning::" in result.stdout and "grub-pc/config.cfg" in result.stdout
+
+
+def test_missing_stock_boot_menu_is_an_error(project):
+    result = prepare(project, "nowhere")
+    assert result.returncode == 1
+    assert "nowhere not found" in result.stderr

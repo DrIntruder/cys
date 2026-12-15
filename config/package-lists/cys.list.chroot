@@ -1,0 +1,22 @@
+# Live system
+live-boot
+live-config
+live-config-systemd
+systemd-sysv
+user-setup
+sudo
+locales
+
+# Desktop
+gnome-core
+gdm3
+gnome-shell-extension-dash-to-panel
+firefox-esr
+
+# Start-up screen
+plymouth
+plymouth-themes
+
+# Used by the branding hook and the boot test
+dconf-cli
+gtk-update-icon-cache

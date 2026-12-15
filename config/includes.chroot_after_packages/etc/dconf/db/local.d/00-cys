@@ -1,0 +1,22 @@
+# Cys desktop defaults. Users can change all of these.
+
+[org/gnome/desktop/background]
+picture-uri='file:///usr/share/backgrounds/cys/cys-light.png'
+picture-uri-dark='file:///usr/share/backgrounds/cys/cys-dark.png'
+picture-options='zoom'
+primary-color='#12303a'
+
+[org/gnome/desktop/screensaver]
+picture-uri='file:///usr/share/backgrounds/cys/cys-dark.png'
+primary-color='#12303a'
+
+[org/gnome/desktop/wm/preferences]
+button-layout='appmenu:minimize,maximize,close'
+
+[org/gnome/shell]
+enabled-extensions=['dash-to-panel@jderose9.github.com']
+favorite-apps=['firefox-esr.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.TextEditor.desktop', 'org.gnome.Settings.desktop']
+welcome-dialog-last-shown-version='9999'
+
+[org/gnome/shell/extensions/dash-to-panel]
+hide-overview-on-startup=true

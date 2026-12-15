@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">
+<wallpapers>
+  <wallpaper deleted="false">
+    <name>Cys</name>
+    <filename>/usr/share/backgrounds/cys/cys-light.png</filename>
+    <filename-dark>/usr/share/backgrounds/cys/cys-dark.png</filename-dark>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#12303a</pcolor>
+    <scolor>#12303a</scolor>
+  </wallpaper>
+</wallpapers>

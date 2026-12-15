@@ -1,0 +1,24 @@
+# Created by live-build
+/.build/
+/binary/
+/binary.modified_timestamps
+/cache/
+/chroot/
+/chroot.*
+/cys-amd64.*
+/local/
+/out/
+/boot-test/
+/config/*
+!/config/hooks/
+!/config/includes.chroot_after_packages/
+!/config/package-lists/
+/config/hooks/*
+!/config/hooks/normal/
+/config/hooks/normal/*
+!/config/hooks/normal/*-cys-*.hook.chroot
+/config/package-lists/*
+!/config/package-lists/cys*.list.chroot
+
+__pycache__/
+.pytest_cache/

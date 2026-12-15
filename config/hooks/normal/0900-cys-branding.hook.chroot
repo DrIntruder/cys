@@ -1,0 +1,35 @@
+#!/bin/sh
+# Applies the Cys name, wallpaper defaults and start-up screen inside the image.
+set -e
+
+# Replace a file owned by a Debian package. The diversion keeps package updates
+# from putting the stock version back, or from stopping to ask about it.
+replace() {
+	[ -e "$1.debian" ] || cp -p "$1" "$1.debian"
+	dpkg-divert --quiet --local --no-rename --divert "$1.debian" --add "$1"
+	cat > "$1"
+}
+
+replace /usr/lib/os-release < /usr/share/cys/os-release
+# live-build puts its own Debian copy in /etc while it works. Point back at ours.
+ln -sf ../usr/lib/os-release /etc/os-release
+printf 'Cys 1 (alpha) \\n \\l\n\n' | replace /etc/issue
+printf 'Cys 1 (alpha)\n' | replace /etc/issue.net
+: > /etc/motd
+
+dconf update
+gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
+
+# Start-up screen: the stock spinner with the Cys mark. It also handles the
+# disk passphrase prompt that milestone 2 needs.
+theme=/usr/share/plymouth/themes/cys
+for image in /usr/share/plymouth/themes/spinner/*.png; do
+	[ -e "$theme/${image##*/}" ] || cp "$image" "$theme/"
+done
+sed -e "s|^Name=.*|Name=Cys|" \
+	-e "/^Name\[/d" \
+	-e "s|^Description=.*|Description=Cys start-up screen|" \
+	-e "s|^ImageDir=.*|ImageDir=$theme|" \
+	/usr/share/plymouth/themes/spinner/spinner.plymouth > "$theme/cys.plymouth"
+grep -q "^ImageDir=$theme$" "$theme/cys.plymouth"
+printf '[Daemon]\nTheme=cys\n' > /etc/plymouth/plymouthd.conf

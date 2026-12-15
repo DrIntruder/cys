@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""Start a Cys ISO in QEMU and check that it really reaches the Cys desktop.
+
+1. Starts the ISO's kernel directly with a root shell on the serial port, and
+   inspects the running system.
+2. Starts the whole ISO through its own boot menu, once with BIOS and once with
+   UEFI, and compares the screen with the Cys wallpaper.
+
+Usage: boot_test.py ISO [--output DIR]
+"""
+import argparse
+import json
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+from PIL import Image, ImageChops
+
+ROOT = Path(__file__).resolve().parent.parent
+WALLPAPER = ROOT / "config/includes.chroot_after_packages/usr/share/backgrounds/cys/cys-light.png"
+UEFI_CODE = Path("/usr/share/OVMF/OVMF_CODE_4M.fd")
+UEFI_VARS = Path("/usr/share/OVMF/OVMF_VARS_4M.fd")
+
+AS_LIVE = ("runuser -u live -- env XDG_RUNTIME_DIR=/run/user/$(id -u live) "
+           "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u live)/bus ")
+
+# What must be true of the running system: description, shell command.
+CHECKS = [
+    ("GNOME is running for the live user", "pgrep -u live -x gnome-shell"),
+    ("the session uses Wayland",
+     "for s in $(loginctl --no-legend list-sessions | awk '{print $1}'); do "
+     "loginctl show-session $s -p Type --value; done | grep -x wayland"),
+    ("the taskbar extension is active",
+     AS_LIVE + "gnome-extensions info dash-to-panel@jderose9.github.com | grep -E 'ACTIVE|ENABLED'"),
+    ("the Cys wallpaper is the default",
+     AS_LIVE + "gsettings get org.gnome.desktop.background picture-uri | grep backgrounds/cys/"),
+    ("the system calls itself Cys", "grep -x ID=cys /etc/os-release"),
+    ("updates cannot undo the name", "dpkg-divert --list /usr/lib/os-release | grep os-release.debian"),
+    ("the Cys start-up screen is selected", "grep -x Theme=cys /etc/plymouth/plymouthd.conf"),
+    ("Cys files belong to root",
+     "test -z \"$(find /etc/dconf /usr/share/cys /usr/share/backgrounds/cys ! -user root)\""),
+]
+
+
+class SerialShell:
+    """Runs commands in a root shell reached through a socket."""
+
+    def __init__(self, sock):
+        self.sock = sock
+        self.count = 0
+
+    def _read_until(self, pattern, timeout):
+        self.sock.settimeout(1)
+        deadline, data = time.monotonic() + timeout, ""
+        while time.monotonic() < deadline:
+            try:
+                chunk = self.sock.recv(65536)
+            except TimeoutError:
+                continue
+            if not chunk:
+                raise ConnectionError("the virtual machine closed the serial port")
+            data += chunk.decode(errors="replace")
+            match = re.search(pattern, data, re.S)
+            if match:
+                return match
+        return None
+
+    def wait_ready(self, timeout):
+        """Wait for the shell. The sum proves a shell answered, not an echo."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            self.sock.sendall(b"stty -echo; PS1=; PS2=; echo ready-$((40+2))\n")
+            if self._read_until(r"ready-42", 5):
+                return True
+        return False
+
+    def run(self, command, timeout=30):
+        """Return (exit status, output). The status is None on a timeout."""
+        self.count += 1
+        tag = f"{self.count:04d}"
+        self.sock.sendall(
+            f"echo begin-$((0))-{tag}; {{ {command}; }} </dev/null 2>&1; echo end-{tag}-$?-\n".encode())
+        match = self._read_until(rf"begin-0-{tag}\r?\n(.*?)end-{tag}-(\d+)-", timeout)
+        if not match:
+            return None, ""
+        return int(match.group(2)), match.group(1).replace("\r", "").strip()
+
+
+def run_checks(shell, checks, timeout, pause=5):
+    """Repeat the failing checks until they pass or time runs out. Return what still fails."""
+    deadline, remaining = time.monotonic() + timeout, list(checks)
+    while True:
+        failed = []
+        for name, command in remaining:
+            status, output = shell.run(command)
+            if status == 0:
+                print(f"  ok      {name}", flush=True)
+            else:
+                failed.append((name, command, output))
+        remaining = [(name, command) for name, command, _ in failed]
+        if not failed or time.monotonic() > deadline:
+            return [(name, output) for name, _, output in failed]
+        time.sleep(pause)
+
+
+def match_fraction(screen, wallpaper):
+    """How much of the screen shows the wallpaper, from 0 to 1. Ignores the taskbar."""
+    size = (160, 90)
+    width, height = screen.size
+    # GNOME's "zoom" fills the screen and crops what does not fit.
+    scale = max(width / wallpaper.width, height / wallpaper.height)
+    crop_w, crop_h = width / scale, height / scale
+    left, upper = (wallpaper.width - crop_w) / 2, (wallpaper.height - crop_h) / 2
+    expected = wallpaper.convert("RGB").crop(
+        (round(left), round(upper), round(left + crop_w), round(upper + crop_h))).resize(size)
+    difference = ImageChops.difference(screen.convert("RGB").resize(size), expected)
+    red, green, blue = difference.crop((0, 0, 160, 80)).split()
+    largest = ImageChops.lighter(ImageChops.lighter(red, green), blue)
+    return sum(largest.histogram()[:14]) / (160 * 80)
+
+
+class Machine:
+    """A QEMU virtual machine that is stopped when the with block ends."""
+
+    def __init__(self, arguments, workdir):
+        self.workdir = Path(workdir)
+        self.qmp_path = self.workdir / "qmp.sock"
+        kvm = ["-enable-kvm", "-cpu", "host"] if Path("/dev/kvm").exists() else ["-cpu", "max"]
+        self.command = ["qemu-system-x86_64", "-machine", "q35", "-m", "4096", "-smp", "2", *kvm,
+                        "-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
+                        "-display", "none", "-nic", "user",
+                        "-qmp", f"unix:{self.qmp_path},server=on,wait=off", *arguments]
+
+    def __enter__(self):
+        self.process = subprocess.Popen(self.command)
+        self.qmp = self.connect(self.qmp_path)
+        self.qmp_file = self.qmp.makefile("r")
+        self.qmp_file.readline()
+        self.command_qmp("qmp_capabilities")
+        return self
+
+    def __exit__(self, *_):
+        self.process.kill()
+        self.process.wait()
+
+    def connect(self, path, timeout=30):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.process.poll() is not None:
+                raise RuntimeError("QEMU stopped as soon as it started")
+            sock = socket.socket(socket.AF_UNIX)
+            try:
+                sock.connect(str(path))
+                return sock
+            except OSError:
+                sock.close()
+                time.sleep(0.2)
+        raise RuntimeError(f"could not reach QEMU through {path}")
+
+    def command_qmp(self, name, **arguments):
+        self.qmp.sendall(json.dumps({"execute": name, "arguments": arguments}).encode() + b"\n")
+        while True:
+            line = self.qmp_file.readline()
+            if not line:
+                raise RuntimeError("QEMU stopped during the test")
+            reply = json.loads(line)
+            if "error" in reply:
+                raise RuntimeError(f"QEMU refused {name}: {reply['error']['desc']}")
+            if "return" in reply:
+                return reply["return"]
+
+    def press(self, key):
+        self.command_qmp("send-key", keys=[{"type": "qcode", "data": key}])
+
+    def screenshot(self):
+        path = self.workdir / "screen.ppm"
+        self.command_qmp("screendump", filename=str(path))
+        with Image.open(path) as image:
+            return image.convert("RGB")
+
+
+def extract_kernel(iso, target):
+    """Copy the kernel and initrd out of the ISO and return their paths."""
+    subprocess.run(["xorriso", "-osirrox", "on", "-indev", str(iso), "-extract", "/live", str(target)],
+                   check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    kernels, initrds = sorted(target.glob("vmlinuz*")), sorted(target.glob("initrd*"))
+    if not kernels or not initrds:
+        raise RuntimeError("the ISO has no kernel in /live")
+    return kernels[0], initrds[0]
+
+
+def test_system(iso, output, timeout):
+    print("Inside the running system:", flush=True)
+    with tempfile.TemporaryDirectory() as work:
+        files = Path(work) / "live"
+        kernel, initrd = extract_kernel(iso, files)
+        serial = Path(work) / "serial.sock"
+        arguments = ["-cdrom", str(iso), "-kernel", str(kernel), "-initrd", str(initrd), "-append",
+                     "boot=live components username=live hostname=cys systemd.debug_shell=ttyS0",
+                     "-serial", f"unix:{serial},server=on,wait=off"]
+        with Machine(arguments, work) as machine:
+            shell = SerialShell(machine.connect(serial))
+            try:
+                if not shell.wait_ready(timeout):
+                    return ["the system did not start"]
+                failed = run_checks(shell, CHECKS, timeout)
+                for name, details in failed:
+                    print(f"  FAILED  {name}\n{details}", flush=True)
+                _, units = shell.run("systemctl --failed --no-legend --plain")
+                print(f"  note    failed services: {units or 'none'}", flush=True)
+                _, journal = shell.run("journalctl -b -p warning --no-pager | tail -n 300", 60)
+                (output / "system-warnings.log").write_text(journal + "\n")
+                return [name for name, _ in failed]
+            finally:
+                machine.screenshot().save(output / "system.png")
+
+
+def test_boot_menu(iso, output, firmware, timeout):
+    print(f"Through the {firmware.upper()} boot menu:", flush=True)
+    wallpaper = Image.open(WALLPAPER)
+    with tempfile.TemporaryDirectory() as work:
+        arguments = ["-cdrom", str(iso), "-boot", "d"]
+        if firmware == "uefi":
+            variables = shutil.copy(UEFI_VARS, work)
+            arguments += ["-drive", f"if=pflash,format=raw,readonly=on,file={UEFI_CODE}",
+                          "-drive", f"if=pflash,format=raw,file={variables}"]
+        with Machine(arguments, work) as machine:
+            deadline, best, menu_saved = time.monotonic() + timeout, 0, False
+            started = time.monotonic()
+            while time.monotonic() < deadline:
+                time.sleep(5)
+                screen = machine.screenshot()
+                if not menu_saved and time.monotonic() - started < 60 and screen.getcolors(4) is None:
+                    screen.save(output / f"{firmware}-menu.png")
+                    menu_saved = True
+                best = max(best, match_fraction(screen, wallpaper))
+                screen.save(output / f"{firmware}-desktop.png")
+                if best >= 0.75:
+                    print("  ok      the Cys desktop appeared", flush=True)
+                    return []
+            print(f"  FAILED  the Cys desktop did not appear (best match {best:.0%})", flush=True)
+            return [f"no desktop through the {firmware.upper()} boot menu"]
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Start a Cys ISO in QEMU and check the desktop.")
+    parser.add_argument("iso", type=Path)
+    parser.add_argument("--output", type=Path, default=Path("boot-test"))
+    parser.add_argument("--timeout", type=int, default=300, help="seconds allowed for each start")
+    options = parser.parse_args()
+    if not options.iso.is_file():
+        parser.error(f"{options.iso} does not exist")
+    options.output.mkdir(parents=True, exist_ok=True)
+
+    problems = test_system(options.iso, options.output, options.timeout)
+    for firmware in ("bios", "uefi"):
+        problems += test_boot_menu(options.iso, options.output, firmware, options.timeout)
+    if problems:
+        print("\nNot ready: " + "; ".join(problems))
+        return 1
+    print("\nAll checks passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

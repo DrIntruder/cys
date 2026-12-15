@@ -1,0 +1,87 @@
+name: Build Cys
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Quick checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends python3-pytest python3-pil shellcheck
+      - run: shellcheck auto/config scripts/*.sh config/hooks/normal/*-cys-*.hook.chroot
+      - run: python3 -m pytest -q tests
+
+  build:
+    name: Build the ISO
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/checkout@v6
+      - name: Build inside Debian 13
+        run: docker run --rm --privileged -v "$PWD:/cys" -w /cys debian:trixie bash scripts/build.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: cys-iso
+          path: |
+            out/*.iso
+            out/SHA256SUMS
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+      - name: Keep the build log
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: build-log
+          path: out/build.log
+          retention-days: 14
+
+  boot:
+    name: Start it and check the desktop
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: cys-iso
+          path: out
+      - name: Allow fast virtual machines
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends qemu-system-x86 ovmf xorriso python3-pil
+      - run: (cd out && sha256sum --check SHA256SUMS)
+      - run: python3 scripts/boot_test.py out/cys-1-alpha-amd64.iso
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: boot-test
+          path: boot-test
+          retention-days: 14
