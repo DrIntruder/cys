@@ -16,7 +16,7 @@ shortcut() {
 	gio set "$file" metadata::trusted true
 }
 
-shortcut "Computer" computer "nautilus computer:///"
+shortcut "Computer" cys-computer "nautilus computer:///"
 shortcut "Cys Store" cys-store "gnome-software"
 shortcut "Documents" folder-documents "nautilus $(xdg-user-dir DOCUMENTS)"
 shortcut "Pictures" folder-pictures "nautilus $(xdg-user-dir PICTURES)"
@@ -25,3 +25,7 @@ shortcut "Videos" folder-videos "nautilus $(xdg-user-dir VIDEOS)"
 
 mkdir -p "${done_file%/*}"
 : > "$done_file"
+
+gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
+	--method org.freedesktop.Notifications.Notify \
+	Cys 0 cys "Welcome to Cys" "Enjoy your experience." "[]" "{}" 6000 > /dev/null

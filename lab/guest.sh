@@ -7,8 +7,7 @@ tar xf /root/files.tar -C / --no-same-owner
 dconf update
 X=$(ls -d /usr/share/gnome-shell/extensions/arcmenu*); echo "ARC $X"; grep -h '"version\|shell-version' -A3 $X/metadata.json
 gtk-update-icon-cache -fq /usr/share/icons/hicolor
-ls /usr/share/applications /usr/share/gnome-shell/extensions | tr '\n' ' '; echo
-dpkg -S /etc/skel/.face /etc/skel/.face.icon 2>&1; ls -la /etc/skel
-grep -A12 'enum id=.*\.menulayout\|enum id=.*menu-button-app' $X/schemas/*.xml | grep -o "nick=[^ /]*" | tr '\n' ' '
-grep -oE "<value[^>]*>" $X/schemas/*.xml | grep -oE "(nick|value)=[^ />]*" | tr '\n' ' ' | head -c 5000; echo
-D=$(ls -d /usr/share/gnome-shell/extensions/ding*); grep -oE 'key [^>]*name="[^"]*"' $D/schemas/*.xml /usr/share/glib-2.0/schemas/*ding* 2>/dev/null | sed 's/.*name=//' | tr '\n' ' '
+sed 's/^Icon=.*/Icon=cys-files/; /^\[Desktop Action/,$d' /usr/share/applications/org.gnome.Nautilus.desktop > /usr/local/share/applications/org.gnome.Nautilus.desktop
+cp /usr/share/cys/avatar.png /etc/skel/.face; printf '\n# Show the Cys summary in new terminal windows\nif [ -t 1 ] && [ -z "$CYS_SHOWN" ]; then\n\texport CYS_SHOWN=1\n\tfastfetch\nfi\n' >> /etc/skel/.bashrc
+U=$(id -nu 1000); cp -rT /etc/skel /home/$U; chown -R $U: /home/$U; chfn -f $U $U
+(cd $X && tar cz *.js menulayouts/enterprise.js menulayouts/baseMenuLayout.js stylesheet.css 2>/dev/null | base64 -w 4000 | sed 's/^/ARC|/')

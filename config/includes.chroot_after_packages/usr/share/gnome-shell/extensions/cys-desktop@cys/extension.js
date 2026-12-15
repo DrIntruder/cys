@@ -1,15 +1,16 @@
 // The parts of the Cys desktop that GNOME has no setting for.
+import AccountsService from 'gi://AccountsService';
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GnomeDesktop from 'gi://GnomeDesktop';
+import Pango from 'gi://Pango';
 import St from 'gi://St';
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.js';
 import * as UserWidget from 'resource:///org/gnome/shell/ui/userWidget.js';
-import AccountsService from 'gi://AccountsService';
 
 const LOGO = '/usr/share/icons/hicolor/scalable/apps/cys.svg';
 const TIME = '%H:%M';
@@ -32,6 +33,7 @@ export default class CysDesktop extends Extension {
 
         this._addDesktopClock();
         this._addTaskbarClock();
+        this._addSeparators();
         this._updateTime();
         // Quick settings are filled in after the desktop starts.
         this._idle = GLib.idle_add(GLib.PRIORITY_LOW, () => {
@@ -59,6 +61,8 @@ export default class CysDesktop extends Extension {
     _updateTime() {
         const now = GLib.DateTime.new_now_local();
         this._labels.forEach(([label, format]) => label.set_text(now.format(format)));
+        this._taskbarClock?.clutter_text.set_markup(
+            `<b>${now.format(TIME)}</b>\n<span size="88%">${now.format(DATE)}</span>`);
     }
 
     _label(format, styleClass) {
@@ -99,17 +103,31 @@ export default class CysDesktop extends Extension {
         const original = Main.panel.statusArea.dateMenu?._clockDisplay;
         if (!original)
             return;
-        const text = new St.BoxLayout({
-            orientation: VERTICAL, y_align: MIDDLE, style_class: 'cys-taskbar-clock',
-        });
-        text.add_child(this._label(TIME, 'cys-taskbar-time'));
-        text.add_child(this._label(DATE, 'cys-taskbar-date'));
+        // One label with two lines. The taskbar lays out separate labels side by side.
+        const text = new St.Label({style_class: 'cys-taskbar-clock', y_align: MIDDLE});
+        text.clutter_text.line_alignment = Pango.Alignment.CENTER;
+        this._taskbarClock = text;
         original.get_parent().insert_child_above(text, original);
         original.hide();
         this._undo.push(() => {
+            this._taskbarClock = null;
             text.destroy();
             original.show();
         });
+    }
+
+    // Thin lines after the start button and after the open apps.
+    _addSeparators() {
+        for (const box of [Main.panel._leftBox, Main.panel._centerBox]) {
+            const line = new St.Widget({style_class: 'cys-separator', y_align: MIDDLE});
+            box.add_child(line);
+            // Keep the line last when the start button arrives after it.
+            this._connect(box, 'child-added', (_box, child) => {
+                if (child !== line)
+                    box.set_child_above_sibling(line, null);
+            });
+            this._undo.push(() => line.destroy());
+        }
     }
 
     // Who is signed in at the top, and plain-language actions at the bottom.
