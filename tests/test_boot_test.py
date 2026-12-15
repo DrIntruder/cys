@@ -1,4 +1,5 @@
 """Checks on the boot test itself: it must be able to say no."""
+import shutil
 import socket
 import subprocess
 import sys
@@ -71,3 +72,19 @@ def test_boot_menu_is_not_a_desktop():
     wallpaper = Image.open(boot_test.WALLPAPER)
     splash = Image.open(boot_test.ROOT / "branding/splash.png")
     assert boot_test.match_fraction(splash, wallpaper) < 0.6
+
+
+@pytest.mark.parametrize("name", boot_test.PLATFORMS)
+@pytest.mark.parametrize("start_from", [False, True])
+def test_qemu_accepts_the_machine(name, start_from, tmp_path):
+    platform = boot_test.PLATFORMS[name]
+    if not shutil.which(platform["qemu"][0]):
+        pytest.skip(f"{platform['qemu'][0]} is not installed")
+    iso, kernel = tmp_path / "disc.iso", tmp_path / "kernel"
+    iso.write_bytes(bytes(2 ** 20))
+    arguments = boot_test.disc(iso, start_from)
+    if not start_from:  # the system check starts a kernel directly
+        kernel.write_bytes(bytes(2 ** 16))
+        arguments += ["-kernel", str(kernel)]
+    with boot_test.Machine(platform, arguments, tmp_path) as machine:
+        assert machine.command_qmp("query-status")["status"] == "running"

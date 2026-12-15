@@ -204,10 +204,11 @@ class Machine:
             return image.convert("RGB")
 
 
-def disc(iso):
-    """Attach the ISO as a CD. Works on both kinds of machine."""
+def disc(iso, start_from=False):
+    """Attach the ISO as a CD, on either kind of machine, and maybe start from it."""
+    order = ",bootindex=0" if start_from else ""
     return ["-drive", f"if=none,id=cd,media=cdrom,readonly=on,file={iso}",
-            "-device", "virtio-scsi-pci", "-device", "scsi-cd,drive=cd,bootindex=0"]
+            "-device", "virtio-scsi-pci", "-device", f"scsi-cd,drive=cd{order}"]
 
 
 def extract_kernel(iso, target):
@@ -251,7 +252,7 @@ def check_boot_menu(platform, iso, output, firmware, timeout):
     print(f"Through the {firmware.upper()} boot menu:", flush=True)
     wallpaper = Image.open(WALLPAPER)
     with tempfile.TemporaryDirectory() as work:
-        arguments = disc(iso)
+        arguments = disc(iso, start_from=True)
         if firmware == "uefi":
             code, variables = platform["uefi"]
             variables = shutil.copy(variables, work)
