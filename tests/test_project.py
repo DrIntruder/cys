@@ -46,6 +46,7 @@ def project(tmp_path):
         "syslinux_common/splash.svg": "<svg>stock</svg>",
         "grub-pc/config.cfg": "set default=0\n",
         "grub-pc/splash.png": "stock",
+        "grub-pc/live-theme/theme.txt": 'title-text: "Live"\n\titem_color = "#a8a8a8"\n\tselected_item_color= "#ffffff"\n',
     }.items():
         path = stock / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -66,6 +67,8 @@ def test_boot_menu_gets_the_cys_splash_and_a_timeout(project):
     assert (menu / "grub-pc/splash.png").read_bytes() == (ROOT / "branding/splash.png").read_bytes()
     bios = (menu / "isolinux/isolinux.cfg").read_text().splitlines()
     assert [line for line in bios if line.startswith("timeout")] == ["timeout 50"]
+    assert (menu / "grub-pc/live-theme/theme.txt").read_text() == (
+        'title-text: ""\n\titem_color = "#8a8aa8"\n\tselected_item_color = "#c193ff"\n')
     assert (menu / "grub-pc/config.cfg").read_text().endswith("set default=0\nset timeout=5\n")
 
 
