@@ -6,7 +6,9 @@ iso = Path(sys.argv[1]); platform = b.PLATFORMS["amd64"]
 def show(machine, name):
     data = io.BytesIO(); machine.screenshot().save(data, "JPEG", quality=80); text = base64.b64encode(data.getvalue()).decode()
     for i in range(0, len(text), 4000): print(f"IMG|{name}|{text[i:i+4000]}", flush=True)
-for fw in ("uefi", "bios"):
+import subprocess
+subprocess.run(["xorriso","-osirrox","on","-indev",str(iso),"-extract","/boot/grub/live-theme","t"],stderr=subprocess.DEVNULL); subprocess.run("cat t/theme.txt",shell=True)
+for fw in ("uefi",):
   with tempfile.TemporaryDirectory() as work:
     args = b.disc(iso, start_from=True)
     if fw == "uefi":
@@ -17,5 +19,5 @@ for fw in ("uefi", "bios"):
             time.sleep(.5)
             if m.screenshot().getcolors(60) is None: break
         time.sleep(.6)
-        for _ in range(2): m.press("down"); time.sleep(.4)
+        m.press("up"); time.sleep(.6); m.press("home"); time.sleep(.4); [m.press("down") or time.sleep(.5) for _ in range(2)]
         show(m, f"{fw}-1-menu"); m.press("ret"); time.sleep(75); show(m, f"{fw}-2-desktop")
