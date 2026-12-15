@@ -88,3 +88,11 @@ def test_qemu_accepts_the_machine(name, start_from, tmp_path):
         arguments += ["-kernel", str(kernel)]
     with boot_test.Machine(platform, arguments, tmp_path) as machine:
         assert machine.command_qmp("query-status")["status"] == "running"
+
+
+@pytest.mark.parametrize("processor, usable, fast", [
+    ("x86_64", True, True), ("x86_64", False, False), ("aarch64", True, False)])
+def test_hardware_virtualisation_is_used_only_when_possible(processor, usable, fast, monkeypatch):
+    monkeypatch.setattr(boot_test.os, "uname", lambda: type("Name", (), {"machine": processor}))
+    monkeypatch.setattr(boot_test.os, "access", lambda *_: usable)
+    assert ("-enable-kvm" in boot_test.accelerator(boot_test.PLATFORMS["amd64"])) is fast

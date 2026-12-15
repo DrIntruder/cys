@@ -10,6 +10,7 @@ Usage: boot_test.py ISO [--architecture amd64|arm64] [--output DIR]
 """
 import argparse
 import json
+import os
 import re
 import shutil
 import socket
@@ -143,16 +144,21 @@ def match_fraction(screen, wallpaper):
     return sum(largest.histogram()[:14]) / (160 * 80)
 
 
+def accelerator(platform):
+    """Hardware virtualisation if this computer allows it for this processor, else software."""
+    same_processor = platform["qemu"][0].endswith(os.uname().machine)
+    if same_processor and os.access("/dev/kvm", os.R_OK | os.W_OK):
+        return ["-enable-kvm", "-cpu", "host"]
+    return ["-accel", "tcg,thread=multi", "-cpu", platform["software_cpu"]]
+
+
 class Machine:
     """A QEMU virtual machine that is stopped when the with block ends."""
 
     def __init__(self, platform, arguments, workdir):
         self.workdir = Path(workdir)
         self.qmp_path = self.workdir / "qmp.sock"
-        kvm = ["-enable-kvm", "-cpu", "host"]
-        if not Path("/dev/kvm").exists():
-            kvm = ["-accel", "tcg,thread=multi", "-cpu", platform["software_cpu"]]
-        self.command = [*platform["qemu"], "-m", "4096", "-smp", "4", *kvm,
+        self.command = [*platform["qemu"], "-m", "4096", "-smp", "4", *accelerator(platform),
                         "-display", "none", "-nic", "user",
                         "-qmp", f"unix:{self.qmp_path},server=on,wait=off", *arguments]
 
