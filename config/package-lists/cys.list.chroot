@@ -32,6 +32,21 @@ libreoffice-impress
 libreoffice-writer
 vlc
 
+# Protection, Cys Center and the Virus Lab
+apparmor
+apparmor-utils
+gir1.2-adw-1
+gir1.2-gtk-4.0
+mokutil
+network-manager
+pkexec
+python3
+python3-gi
+strace
+sudo
+ufw
+unattended-upgrades
+
 # Fits the screen to the window in VMware. Does nothing elsewhere.
 open-vm-tools-desktop
 

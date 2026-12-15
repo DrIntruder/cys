@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Virus Lab
+Comment=Run a suspicious file in a throwaway computer and see what it does
+Exec=cys-virus-lab
+Icon=cys-virus-lab
+Categories=System;Security;
+Keywords=virus;malware;sandbox;test;
+StartupWMClass=linux.cys.VirusLab

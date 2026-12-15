@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Cys Center
+Comment=See whether this computer is protected
+Exec=cys-center
+Icon=cys-center
+Categories=System;Settings;Security;
+Keywords=security;firewall;hacked;virus;protection;
+StartupWMClass=linux.cys.Center

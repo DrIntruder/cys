@@ -30,7 +30,16 @@ if [ -t 1 ] && [ -z "$CYS_SHOWN" ]; then
 	export CYS_SHOWN=1
 	fastfetch
 fi
+
+# Ask before running commands that look like a common scam.
+. /usr/share/cys/scam-guard.bash
 BASHRC
+
+# Protections that are on from the start.
+sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf
+grep -qx 'ENABLED=yes' /etc/ufw/ufw.conf
+/usr/libexec/cys-fix updates
+systemctl enable ufw.service apparmor.service cys-virus-lab.service cys-fake-dns.service
 
 dconf update
 gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
