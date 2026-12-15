@@ -13,6 +13,7 @@ import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.j
 import * as UserWidget from 'resource:///org/gnome/shell/ui/userWidget.js';
 
 const LOGO = '/usr/share/icons/hicolor/scalable/apps/cys.svg';
+const LAB = '/run/cys/virus-lab-on';
 const TIME = '%H:%M';
 const DATE = '%a, %b %-d, %Y';
 const VERTICAL = Clutter.Orientation.VERTICAL;
@@ -77,6 +78,11 @@ export default class CysDesktop extends Extension {
         const text = new St.BoxLayout({orientation: VERTICAL, y_align: MIDDLE});
         text.add_child(this._label(TIME, 'cys-desktop-time'));
         text.add_child(this._label(DATE, 'cys-desktop-date'));
+        if (GLib.file_test(LAB, GLib.FileTest.EXISTS)) {
+            text.add_child(new St.Label({
+                text: 'VIRUS LAB: protections off', style_class: 'cys-lab-badge', x_align: MIDDLE,
+            }));
+        }
         box.add_child(text);
         box.add_child(new St.Widget({style_class: 'cys-desktop-line', y_expand: true}));
         box.add_child(logo(84));

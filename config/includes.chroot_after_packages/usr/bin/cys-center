@@ -1,0 +1,140 @@
+#!/usr/bin/python3
+"""Cys Center: says whether this computer is protected, and helps when it is not."""
+import argparse
+import json
+import sys
+import threading
+from dataclasses import asdict
+
+sys.path.insert(0, "/usr/lib/cys")
+from cys import status  # noqa: E402
+
+LOOKS = {status.OK: ("emblem-ok-symbolic", "success"), status.PROBLEM: ("dialog-warning-symbolic", "warning"),
+         status.UNKNOWN: ("dialog-question-symbolic", "dim-label"), status.LATER: ("content-loading-symbolic", "dim-label")}
+
+STEPS = [
+    ("Leave this computer offline", "It stops anyone who got in from using it or sending your files away."),
+    ("Use a different device you trust", "A phone is fine. Do the next steps there, not on this computer."),
+    ("Change your email password first", "Whoever has your email can reset all your other passwords."),
+    ("Change your bank and other passwords", "Turn on two-step sign-in wherever it is offered."),
+    ("Call your bank if money is involved", "Use the number on your card, never one from a message or pop-up."),
+    ("Tell people you know", "Ask them to ignore odd messages or money requests sent in your name."),
+    ("Copy your important files to a USB drive", "Copy documents and photos only, never programs. Then reinstall Cys."),
+]
+
+
+def show_window():
+    import gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Adw", "1")
+    from gi.repository import Adw, GLib, Gio, Gtk
+
+    def run(command, done=None):
+        process = Gio.Subprocess.new(command, Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
+        process.wait_async(None, lambda process, result: (process.wait_finish(result), done and done(process.get_successful())))
+
+    class Window(Adw.ApplicationWindow):
+        def __init__(self, app):
+            super().__init__(application=app, title="Cys Center", default_width=640, default_height=680)
+            self.toasts = Adw.ToastOverlay()
+            self.pages = Adw.NavigationView()
+            self.toasts.set_child(self.pages)
+            self.set_content(self.toasts)
+            self.body = Adw.Bin(vexpand=True)
+            self.pages.add(self.page("Cys Center", self.body))
+            self.refresh()
+
+        def page(self, title, child):
+            view = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=Adw.Clamp(child=child, maximum_size=600)))
+            view.add_top_bar(Adw.HeaderBar())
+            return Adw.NavigationPage(title=title, child=view)
+
+        def column(self):
+            return Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, margin_top=24, margin_bottom=24,
+                           margin_start=12, margin_end=12)
+
+        def refresh(self):
+            def work():
+                checks = status.all_checks()
+                GLib.idle_add(self.show_checks, checks)
+            threading.Thread(target=work, daemon=True).start()
+
+        def show_checks(self, checks):
+            title, text = status.headline(checks)
+            box = self.column()
+            box.append(Gtk.Image(icon_name="cys-virus-lab" if status.lab_is_on() else "cys-center", pixel_size=88))
+            box.append(Gtk.Label(label=title, wrap=True, css_classes=["title-1"], justify=Gtk.Justification.CENTER))
+            if text:
+                box.append(Gtk.Label(label=text, wrap=True, css_classes=["dim-label"], justify=Gtk.Justification.CENTER))
+            group = Adw.PreferencesGroup()
+            for check in checks:
+                icon, style = LOOKS[check.state]
+                row = Adw.ActionRow(title=check.name, subtitle=check.text)
+                row.add_prefix(Gtk.Image(icon_name=icon, css_classes=[style]))
+                if check.fix and not status.lab_is_on():
+                    fix = Gtk.Button(label="Turn On", valign=Gtk.Align.CENTER, css_classes=["suggested-action"])
+                    fix.connect("clicked", lambda _button, action=check.fix: run(
+                        ["pkexec", "/usr/libexec/cys-fix", action], lambda _ok: self.refresh()))
+                    row.add_suffix(fix)
+                group.add(row)
+            box.append(group)
+            hacked = Gtk.Button(label="I Think I've Been Hacked", halign=Gtk.Align.CENTER,
+                                css_classes=["pill", "destructive-action"])
+            hacked.connect("clicked", lambda *_: self.show_help())
+            box.append(hacked)
+            self.body.set_child(box)
+
+        def show_help(self):
+            box = self.column()
+            box.append(Gtk.Label(label="Take a breath. Start by going offline.", wrap=True, css_classes=["title-2"],
+                                 justify=Gtk.Justification.CENTER))
+            box.append(Gtk.Label(label="Going offline stops anyone connected to this computer. You can undo it here.",
+                                 wrap=True, css_classes=["dim-label"], justify=Gtk.Justification.CENTER))
+            self.internet = Gtk.Button(halign=Gtk.Align.CENTER, css_classes=["pill"])
+            self.internet.connect("clicked", self.switch_internet)
+            box.append(self.internet)
+            group = Adw.PreferencesGroup(title="Then do these in order")
+            for title, text in STEPS:
+                row = Adw.ActionRow(title=title, subtitle=text)
+                tick = Gtk.CheckButton(valign=Gtk.Align.CENTER)
+                row.add_prefix(tick)
+                row.set_activatable_widget(tick)
+                group.add(row)
+            box.append(group)
+            self.show_internet()
+            self.pages.push(self.page("I think I've been hacked", box))
+
+        def show_internet(self):
+            state = status.output("nmcli", "-g", "NETWORKING", "general")
+            self.online = state != "disabled"
+            self.internet.set_sensitive(state is not None)
+            self.internet.set_label("Cut the Internet Now" if self.online else "Turn the Internet Back On")
+            self.internet.set_css_classes(["pill", "destructive-action"] if self.online else ["pill"])
+
+        def switch_internet(self, _button):
+            going_off = self.online
+
+            def done(ok):
+                self.show_internet()
+                message = ("This computer is offline" if going_off else "This computer is back online") if ok else \
+                    "That did not work. Unplug the network cable or turn off your Wi-Fi router."
+                self.toasts.add_toast(Adw.Toast(title=message))
+            run(["nmcli", "networking", "off" if going_off else "on"], done)
+
+    app = Adw.Application(application_id="linux.cys.Center")
+    app.connect("activate", lambda app: (app.get_active_window() or Window(app)).present())
+    return app.run([])
+
+
+def main():
+    parser = argparse.ArgumentParser(description="See whether this computer is protected.")
+    parser.add_argument("--json", action="store_true", help="print the checks instead of opening a window")
+    if parser.parse_args().json:
+        checks = status.all_checks()
+        print(json.dumps({"headline": status.headline(checks)[0], "checks": [asdict(check) for check in checks]}, indent=2))
+        return 0
+    return show_window()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

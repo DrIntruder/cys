@@ -6,6 +6,11 @@
 .cys-desktop-date { font-size: 14pt; color: #d9d9f2; }
 .cys-desktop-line { width: 2px; background-color: rgba(214, 214, 245, 0.45); margin: 8px 0; }
 
+.cys-lab-badge {
+  background-color: #d81b60; color: #ffffff; font-size: 11pt; font-weight: 700;
+  border-radius: 12px; padding: 5px 14px; margin-top: 12px;
+}
+
 /* Taskbar */
 #panel {
   font-weight: 500;

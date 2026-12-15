@@ -1,0 +1,16 @@
+#!/bin/sh
+# The only changes Cys Center can make to the system. It runs as root after the
+# user's password is checked, and accepts nothing but these fixed words.
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+if [ -e /run/cys/virus-lab-on ]; then
+	echo "Protections stay off in the Virus Lab. Restart to get them back." >&2
+	exit 1
+fi
+case "${1:-}" in
+	firewall) ufw --force enable ;;
+	app-limits) systemctl enable --now apparmor.service ;;
+	updates) printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' \
+		> /etc/apt/apt.conf.d/20auto-upgrades ;;
+	*) echo "cys-fix: unknown action" >&2; exit 2 ;;
+esac

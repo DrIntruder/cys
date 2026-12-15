@@ -17,7 +17,7 @@
 /config/hooks/*
 !/config/hooks/normal/
 /config/hooks/normal/*
-!/config/hooks/normal/*-cys-*.hook.chroot
+!/config/hooks/normal/*-cys-*.hook.*
 /config/package-lists/*
 !/config/package-lists/cys*.list.chroot
 

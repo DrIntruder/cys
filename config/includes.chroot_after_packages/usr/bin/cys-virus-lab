@@ -1,0 +1,164 @@
+#!/usr/bin/python3
+"""Virus Lab: run a suspicious file in a throwaway computer and see what it did."""
+import argparse
+import json
+import sys
+import threading
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/cys")
+from cys import lab  # noqa: E402
+
+
+def report_only(path, seconds):
+    """For the automatic checks: run a file and print the report."""
+    if not lab.ON.exists():
+        print("The Virus Lab is not on. Restart and choose it in the boot menu.", file=sys.stderr)
+        return 1
+    try:
+        report = lab.run(path, seconds)
+    except lab.CannotRun as reason:
+        print(reason, file=sys.stderr)
+        return 2
+    print(json.dumps({**report.as_dict(), "findings": [text for text, _ in report.findings()]}, indent=2))
+    return 0
+
+
+def show_window():
+    import gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Adw", "1")
+    from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+
+    def status_page(icon, title, text, *children):
+        page = Adw.StatusPage(icon_name=icon, title=title, description=text, vexpand=True)
+        if children:
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, halign=Gtk.Align.CENTER)
+            for child in children:
+                box.append(child)
+            page.set_child(box)
+        return page
+
+    def button(label, action, *styles):
+        widget = Gtk.Button(label=label)
+        widget.add_css_class("pill")
+        for style in styles:
+            widget.add_css_class(style)
+        widget.connect("clicked", lambda *_: action())
+        return widget
+
+    class Window(Adw.ApplicationWindow):
+        def __init__(self, app):
+            super().__init__(application=app, title="Virus Lab", default_width=640, default_height=620)
+            self.last = None
+            self.process = None
+            self.content = Adw.Bin()
+            view = Adw.ToolbarView(content=self.content)
+            view.add_top_bar(Adw.HeaderBar())
+            self.set_content(view)
+            self.show_start()
+
+        def show_start(self):
+            if not lab.ON.exists():
+                refused = lab.REFUSED.exists()
+                self.content.set_child(status_page(
+                    "cys-virus-lab", "The Virus Lab is closed",
+                    ("This is a real computer, so Cys kept its protections on. The Virus Lab only opens inside a "
+                     "virtual machine, where everything can be thrown away." if refused else
+                     "Viruses only run here when Cys is a throwaway virtual machine.\n\n"
+                     "1. Restart this virtual machine.\n2. Choose Virus Lab in the boot menu.\n3. Open this app again.")))
+                return
+            drop = Gtk.DropTarget.new(Gio.File, Gdk.DragAction.COPY)
+            drop.connect("drop", lambda _target, file, _x, _y: self.start(file.get_path()) or True)
+            page = status_page(
+                "cys-virus-lab", "Test a suspicious file",
+                "Protections are off and Cys is not connected to the internet. The file can do whatever it likes, "
+                "and restarting wipes everything.",
+                button("Choose a File…", self.choose, "suggested-action"),
+                button("Try the Practice Virus", lambda: self.start(lab.PRACTICE)))
+            page.add_controller(drop)
+            self.content.set_child(page)
+
+        def choose(self):
+            Gtk.FileDialog(title="Choose a file to test").open(self, None, self.chosen)
+
+        def chosen(self, dialog, result):
+            try:
+                self.start(dialog.open_finish(result).get_path())
+            except GLib.Error:
+                pass  # the person closed the file chooser
+
+        def start(self, path):
+            self.last = Path(path)
+            spinner = Adw.Spinner(width_request=48, height_request=48)
+            self.content.set_child(status_page(
+                None, f"Running {self.last.name}", "Watching what it does for up to one minute.",
+                spinner, button("Stop Now", self.stop)))
+            threading.Thread(target=self.work, args=(self.last,), daemon=True).start()
+
+        def stop(self):
+            if self.process:
+                lab.stop(self.process)
+
+        def work(self, path):
+            def started(process):
+                self.process = process
+            try:
+                result = lab.run(path, 60, started)
+            except lab.CannotRun as reason:
+                result = str(reason)
+            except OSError as error:
+                result = f"Cys could not open this file: {error.strerror}"
+            self.process = None
+            GLib.idle_add(self.show_result, result)
+
+        def show_result(self, result):
+            if isinstance(result, str):
+                self.content.set_child(status_page("dialog-information-symbolic", "This file did not run", result,
+                                                   button("Back", self.show_start)))
+                return
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, margin_top=24, margin_bottom=24,
+                          margin_start=12, margin_end=12)
+            title = Gtk.Label(label=result.name, wrap=True, css_classes=["title-1"])
+            box.append(title)
+            findings = result.findings()
+            group = Adw.PreferencesGroup()
+            for text, details in findings:
+                row = Adw.ExpanderRow(title=text, enable_expansion=bool(details))
+                row.add_prefix(Gtk.Image(icon_name="dialog-warning-symbolic", css_classes=["warning"]))
+                for detail in details[:100]:
+                    row.add_row(Adw.ActionRow(title=GLib.markup_escape_text(detail), title_selectable=True))
+                if len(details) > 100:
+                    row.add_row(Adw.ActionRow(title=f"and {len(details) - 100} more"))
+                group.add(row)
+            if not findings:
+                group.add(Adw.ActionRow(title="Cys did not see it do anything"))
+            box.append(group)
+            box.append(Gtk.Label(
+                label="This shows what Cys saw, not proof that a file is safe. Some viruses hide when they notice "
+                      "a virtual machine.", wrap=True, css_classes=["dim-label"], justify=Gtk.Justification.CENTER))
+            buttons = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER)
+            buttons.append(button("Run Again", lambda: self.start(self.last)))
+            buttons.append(button("Test Another File", self.show_start))
+            buttons.append(button("Wipe and Restart", self.restart, "destructive-action"))
+            box.append(buttons)
+            self.content.set_child(Gtk.ScrolledWindow(child=Adw.Clamp(child=box, maximum_size=620), vexpand=True))
+
+        def restart(self):
+            Gio.Subprocess.new(["systemctl", "reboot"], Gio.SubprocessFlags.NONE)
+
+    app = Adw.Application(application_id="linux.cys.VirusLab")
+    app.connect("activate", lambda app: (app.get_active_window() or Window(app)).present())
+    return app.run([])
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Run a suspicious file in the Virus Lab and see what it does.")
+    parser.add_argument("--report", metavar="FILE", help="run a file and print the report instead of opening a window")
+    parser.add_argument("--seconds", type=int, default=60, help="how long the file may run")
+    options = parser.parse_args()
+    return report_only(options.report, options.seconds) if options.report else show_window()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

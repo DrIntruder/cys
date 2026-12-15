@@ -1,0 +1,14 @@
+[Unit]
+Description=Turn Cys protections off for the Virus Lab
+ConditionKernelCommandLine=cys.viruslab
+DefaultDependencies=no
+After=systemd-remount-fs.service systemd-tmpfiles-setup.service
+Before=sysinit.target apparmor.service ufw.service NetworkManager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/cys-virus-lab-setup
+
+[Install]
+WantedBy=sysinit.target

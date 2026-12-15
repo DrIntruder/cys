@@ -1,0 +1,36 @@
+#!/bin/sh
+# Names the boot menu's entries and adds the Virus Lab to it.
+set -e
+
+lab='Virus Lab - protections off (virtual machines only)'
+
+# UEFI menu: copy the first entry, with the option that opens the lab.
+awk -v lab="$lab" '
+	/^menuentry "Live system \([a-z0-9]+\)"/ { copying = 1; sub(/"Live system[^"]*"/, "\"Start CYS Linux\"") }
+	/^menuentry "Live system .*fail-safe/ { sub(/"Live system[^"]*"/, "\"Start CYS Linux (if the screen stays black)\"") }
+	{ print }
+	copying { entry = entry $0 "\n" }
+	copying && /^}/ {
+		sub(/"Start CYS Linux" --hotkey=l/, "\"" lab "\" --hotkey=v", entry)
+		sub(/boot=live/, "boot=live cys.viruslab", entry)
+		held = entry; copying = 0; entry = ""; next_is_safe = 1; next
+	}
+	next_is_safe && /^}/ { printf "%s", held; next_is_safe = 0 }
+' boot/grub/grub.cfg > boot/grub/grub.cfg.new
+mv boot/grub/grub.cfg.new boot/grub/grub.cfg
+grep -q 'cys.viruslab' boot/grub/grub.cfg
+
+# BIOS menu, which only PCs have.
+if [ -f isolinux/live.cfg ]; then
+	options=$(sed -n 's/^[[:space:]]*append //p' isolinux/live.cfg | head -n 1)
+	sed -i -e 's/\^Live system ([a-z0-9]*)/^Start CYS Linux/' \
+		-e 's/Live system (.*fail-safe mode)/Start CYS Linux (if the screen stays black)/' isolinux/live.cfg
+	cat >> isolinux/live.cfg <<MENU
+
+label virus-lab
+	menu label ^$lab
+	linux /live/vmlinuz
+	initrd /live/initrd.img
+	append cys.viruslab $options
+MENU
+fi

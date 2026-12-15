@@ -58,6 +58,11 @@ CHECKS = [
      "for s in $(loginctl --no-legend list-sessions | awk '{print $1}'); do "
      "loginctl show-session $s -p Type --value; done | grep -x wayland"),
     *((f"{name} is active", f"{AS_USER} gnome-extensions info {name} | grep -w ACTIVE") for name in EXTENSIONS),
+    ("the firewall is on", "ufw status verbose | grep -q 'deny (incoming)' && cys-center --json | grep -q Uninvited"),
+    ("AppArmor is on", "cys-center --json | tee /tmp/center | grep -q 'AppArmor limits' || { cat /tmp/center; false; }"),
+    ("Cys Center finds no problems", "cys-center --json > /tmp/center; cat /tmp/center; ! grep -q '\"problem\"' /tmp/center"),
+    ("the Virus Lab is closed", "! test -e /run/cys/virus-lab-on && ! cys-virus-lab --report /bin/true"),
+    ("the scam guard is loaded", f"grep -q scam-guard /home/{USER}/.bashrc"),
     ("the desktop icons are in place", f"ls /home/{USER}/Desktop/ | grep 'Cys Store'"),
     ("the Cys wallpaper is the default",
      AS_USER + "gsettings get org.gnome.desktop.background picture-uri | grep backgrounds/cys/"),
@@ -119,7 +124,7 @@ def run_checks(shell, checks, timeout, pause=5):
     while True:
         failed = []
         for name, command in remaining:
-            status, output = shell.run(command)
+            status, output = shell.run(command, 90)
             if status == 0:
                 print(f"  ok      {name}", flush=True)
             else:
@@ -223,6 +228,20 @@ def disc(iso, start_from=False):
             "-device", "virtio-scsi-pci", "-device", f"scsi-cd,drive=cd{order}"]
 
 
+# What must be true after choosing the Virus Lab in the boot menu.
+PRACTICE = f"{AS_USER} USER={USER} HOME=/home/{USER} cys-virus-lab --report /usr/share/cys/practice-virus.sh --seconds 40"
+LAB_CHECKS = [
+    ("the Virus Lab is on", "test -e /run/cys/virus-lab-on"),
+    ("the desktop still starts", f"pgrep -u {USER} -x gnome-shell"),
+    ("the firewall is off", "! systemctl is-active ufw && ! nft list ruleset | grep -q 'policy drop'"),
+    ("AppArmor is off", "! systemctl is-active apparmor && ! grep -q enforce /sys/kernel/security/apparmor/profiles"),
+    ("the internet is off", "! systemctl is-active NetworkManager && ! ip route | grep -q default"),
+    ("the practice virus is caught",
+     f"{PRACTICE} > /tmp/report; cat /tmp/report; grep -q 'start itself' /tmp/report && "
+     "grep -q practice-virus.example /tmp/report && grep -q 203.0.113.66 /tmp/report && grep -q 'Deleted 6 files' /tmp/report"),
+]
+
+
 def extract_kernel(iso, target):
     """Copy the kernel and initrd out of the ISO and return their paths."""
     subprocess.run(["xorriso", "-osirrox", "on", "-indev", str(iso), "-extract", "/live", str(target)],
@@ -233,31 +252,31 @@ def extract_kernel(iso, target):
     return kernels[0], initrds[0]
 
 
-def check_system(platform, iso, output, timeout):
-    print("Inside the running system:", flush=True)
+def check_system(platform, iso, output, timeout, name="system", checks=CHECKS, options=""):
+    print({"system": "Inside the running system:", "lab": "Inside the Virus Lab:"}[name], flush=True)
     with tempfile.TemporaryDirectory() as work:
         files = Path(work) / "live"
         kernel, initrd = extract_kernel(iso, files)
         serial = Path(work) / "serial.sock"
         arguments = [*disc(iso), "-kernel", str(kernel), "-initrd", str(initrd), "-append",
                      f"boot=live components username={USER} user-fullname={USER} hostname=cys "
-                     f"systemd.debug_shell={platform['serial']}",
+                     f"systemd.debug_shell={platform['serial']} {options}",
                      "-serial", f"unix:{serial},server=on,wait=off"]
         with Machine(platform, arguments, work) as machine:
             shell = SerialShell(machine.connect(serial))
             try:
                 if not shell.wait_ready(timeout):
                     return ["the system did not start"]
-                failed = run_checks(shell, CHECKS, timeout)
+                failed = run_checks(shell, checks, timeout)
                 for name, details in failed:
                     print(f"  FAILED  {name}\n{details}", flush=True)
                 _, units = shell.run("systemctl --failed --no-legend --plain")
                 print(f"  note    failed services: {units or 'none'}", flush=True)
                 _, journal = shell.run("journalctl -b -p warning --no-pager | tail -n 300", 60)
-                (output / "system-warnings.log").write_text(journal + "\n")
+                (output / f"{name}-warnings.log").write_text(journal + "\n")
                 return [name for name, _ in failed]
             finally:
-                machine.screenshot().save(output / "system.png")
+                machine.screenshot().save(output / f"{name}.png")
 
 
 def check_boot_menu(platform, iso, output, firmware, timeout):
@@ -301,6 +320,7 @@ def main():
 
     platform = PLATFORMS[options.architecture]
     problems = check_system(platform, options.iso, options.output, options.timeout)
+    problems += check_system(platform, options.iso, options.output, options.timeout, "lab", LAB_CHECKS, "cys.viruslab")
     for firmware in platform["firmwares"]:
         problems += check_boot_menu(platform, options.iso, options.output, firmware, options.timeout)
     if problems:

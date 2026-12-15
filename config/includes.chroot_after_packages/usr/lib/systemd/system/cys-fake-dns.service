@@ -1,0 +1,9 @@
+[Unit]
+Description=Note which internet names a virus asks for
+ConditionPathExists=/run/cys/virus-lab-on
+
+[Service]
+ExecStart=/usr/libexec/cys-fake-dns
+
+[Install]
+WantedBy=multi-user.target
