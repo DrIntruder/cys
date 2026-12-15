@@ -10,14 +10,20 @@ security features are not in it yet. Do not rely on it to protect anything.
 
 1. Create a **public** repository on GitHub and put these files in it.
 2. Open the **Actions** tab. The **Build Cys** run starts by itself after each push to `main`.
-3. When it finishes, open the run and download **cys-iso** at the bottom of the page.
+3. When it finishes, open the run and download the ISO for your computer
+   at the bottom of the page.
 
-The run also starts the ISO in a virtual machine and checks that the desktop appears. The **boot-test** download holds
-the screenshots, and **build-log** holds the full log if something fails.
+| Your computer | Download |
+| --- | --- |
+| Windows or Linux PC, or an older Intel Mac | **cys-iso-amd64** |
+| Mac with an Apple chip (M1 or later) | **cys-iso-arm64** |
 
-## Try it in VirtualBox
+The run also starts each ISO in a virtual machine and checks that the desktop appears. The **boot-test** downloads hold
+the screenshots, and the **build-log** downloads hold the full logs if something fails.
 
-Unzip `cys-iso`, then create a virtual machine:
+## Try it on a PC with VirtualBox
+
+Unzip `cys-iso-amd64`, then create a virtual machine:
 
 | Setting | Value |
 | --- | --- |
@@ -29,8 +35,17 @@ Unzip `cys-iso`, then create a virtual machine:
 | Hard disk | None needed |
 | Display | 128 MB of video memory, VMSVGA, 3D acceleration on |
 
-Start it and wait for the desktop. It signs in by itself. If you are asked, the user is `live` and the password is
-`live`. Nothing is saved when the machine shuts down.
+## Try it on an Apple chip Mac with VMware Fusion
+
+1. Unzip `cys-iso-arm64`.
+2. Choose **File > New**, then **Install from disc or image**, and select `cys-1-alpha-arm64.iso`.
+3. For the operating system, choose **Linux**, then the newest **Debian 64-bit Arm** in the list.
+4. Before starting it, open the settings and give it 4096 MB of memory and 2 processors.
+
+## Signing in
+
+Cys signs in by itself. If you are asked, the user is `live` and the password is `live`. Nothing is saved when the
+virtual machine shuts down.
 
 ## Build it on your own computer
 

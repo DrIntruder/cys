@@ -3,10 +3,10 @@
 
 1. Starts the ISO's kernel directly with a root shell on the serial port, and
    inspects the running system.
-2. Starts the whole ISO through its own boot menu, once with BIOS and once with
-   UEFI, and compares the screen with the Cys wallpaper.
+2. Starts the whole ISO through its own boot menu, with UEFI and on a PC also
+   with BIOS, and compares the screen with the Cys wallpaper.
 
-Usage: boot_test.py ISO [--output DIR]
+Usage: boot_test.py ISO [--architecture amd64|arm64] [--output DIR]
 """
 import argparse
 import json
@@ -23,8 +23,27 @@ from PIL import Image, ImageChops
 
 ROOT = Path(__file__).resolve().parent.parent
 WALLPAPER = ROOT / "config/includes.chroot_after_packages/usr/share/backgrounds/cys/cys-light.png"
-UEFI_CODE = Path("/usr/share/OVMF/OVMF_CODE_4M.fd")
-UEFI_VARS = Path("/usr/share/OVMF/OVMF_VARS_4M.fd")
+
+# What differs between an Intel or AMD PC and an ARM machine.
+PLATFORMS = {
+    "amd64": {
+        "qemu": ["qemu-system-x86_64", "-machine", "q35", "-vga", "none",
+                 "-device", "virtio-vga,xres=1280,yres=800"],
+        "software_cpu": "max",
+        "uefi": ("/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_VARS_4M.fd"),
+        "serial": "ttyS0",
+        "firmwares": ["bios", "uefi"],
+    },
+    "arm64": {
+        "qemu": ["qemu-system-aarch64", "-machine", "virt",
+                 "-device", "virtio-gpu-pci,xres=1280,yres=800",
+                 "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet"],
+        "software_cpu": "cortex-a76",
+        "uefi": ("/usr/share/AAVMF/AAVMF_CODE.fd", "/usr/share/AAVMF/AAVMF_VARS.fd"),
+        "serial": "ttyAMA0",
+        "firmwares": ["uefi"],
+    },
+}
 
 AS_LIVE = ("runuser -u live -- env XDG_RUNTIME_DIR=/run/user/$(id -u live) "
            "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u live)/bus ")
@@ -127,12 +146,13 @@ def match_fraction(screen, wallpaper):
 class Machine:
     """A QEMU virtual machine that is stopped when the with block ends."""
 
-    def __init__(self, arguments, workdir):
+    def __init__(self, platform, arguments, workdir):
         self.workdir = Path(workdir)
         self.qmp_path = self.workdir / "qmp.sock"
-        kvm = ["-enable-kvm", "-cpu", "host"] if Path("/dev/kvm").exists() else ["-cpu", "max"]
-        self.command = ["qemu-system-x86_64", "-machine", "q35", "-m", "4096", "-smp", "2", *kvm,
-                        "-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
+        kvm = ["-enable-kvm", "-cpu", "host"]
+        if not Path("/dev/kvm").exists():
+            kvm = ["-accel", "tcg,thread=multi", "-cpu", platform["software_cpu"]]
+        self.command = [*platform["qemu"], "-m", "4096", "-smp", "4", *kvm,
                         "-display", "none", "-nic", "user",
                         "-qmp", f"unix:{self.qmp_path},server=on,wait=off", *arguments]
 
@@ -184,6 +204,12 @@ class Machine:
             return image.convert("RGB")
 
 
+def disc(iso):
+    """Attach the ISO as a CD. Works on both kinds of machine."""
+    return ["-drive", f"if=none,id=cd,media=cdrom,readonly=on,file={iso}",
+            "-device", "virtio-scsi-pci", "-device", "scsi-cd,drive=cd,bootindex=0"]
+
+
 def extract_kernel(iso, target):
     """Copy the kernel and initrd out of the ISO and return their paths."""
     subprocess.run(["xorriso", "-osirrox", "on", "-indev", str(iso), "-extract", "/live", str(target)],
@@ -194,16 +220,17 @@ def extract_kernel(iso, target):
     return kernels[0], initrds[0]
 
 
-def test_system(iso, output, timeout):
+def check_system(platform, iso, output, timeout):
     print("Inside the running system:", flush=True)
     with tempfile.TemporaryDirectory() as work:
         files = Path(work) / "live"
         kernel, initrd = extract_kernel(iso, files)
         serial = Path(work) / "serial.sock"
-        arguments = ["-cdrom", str(iso), "-kernel", str(kernel), "-initrd", str(initrd), "-append",
-                     "boot=live components username=live hostname=cys systemd.debug_shell=ttyS0",
+        arguments = [*disc(iso), "-kernel", str(kernel), "-initrd", str(initrd), "-append",
+                     "boot=live components username=live hostname=cys "
+                     f"systemd.debug_shell={platform['serial']}",
                      "-serial", f"unix:{serial},server=on,wait=off"]
-        with Machine(arguments, work) as machine:
+        with Machine(platform, arguments, work) as machine:
             shell = SerialShell(machine.connect(serial))
             try:
                 if not shell.wait_ready(timeout):
@@ -220,16 +247,17 @@ def test_system(iso, output, timeout):
                 machine.screenshot().save(output / "system.png")
 
 
-def test_boot_menu(iso, output, firmware, timeout):
+def check_boot_menu(platform, iso, output, firmware, timeout):
     print(f"Through the {firmware.upper()} boot menu:", flush=True)
     wallpaper = Image.open(WALLPAPER)
     with tempfile.TemporaryDirectory() as work:
-        arguments = ["-cdrom", str(iso), "-boot", "d"]
+        arguments = disc(iso)
         if firmware == "uefi":
-            variables = shutil.copy(UEFI_VARS, work)
-            arguments += ["-drive", f"if=pflash,format=raw,readonly=on,file={UEFI_CODE}",
+            code, variables = platform["uefi"]
+            variables = shutil.copy(variables, work)
+            arguments += ["-drive", f"if=pflash,format=raw,readonly=on,file={code}",
                           "-drive", f"if=pflash,format=raw,file={variables}"]
-        with Machine(arguments, work) as machine:
+        with Machine(platform, arguments, work) as machine:
             deadline, best, menu_saved = time.monotonic() + timeout, 0, False
             started = time.monotonic()
             while time.monotonic() < deadline:
@@ -250,6 +278,7 @@ def test_boot_menu(iso, output, firmware, timeout):
 def main():
     parser = argparse.ArgumentParser(description="Start a Cys ISO in QEMU and check the desktop.")
     parser.add_argument("iso", type=Path)
+    parser.add_argument("--architecture", choices=PLATFORMS, default="amd64")
     parser.add_argument("--output", type=Path, default=Path("boot-test"))
     parser.add_argument("--timeout", type=int, default=300, help="seconds allowed for each start")
     options = parser.parse_args()
@@ -257,9 +286,10 @@ def main():
         parser.error(f"{options.iso} does not exist")
     options.output.mkdir(parents=True, exist_ok=True)
 
-    problems = test_system(options.iso, options.output, options.timeout)
-    for firmware in ("bios", "uefi"):
-        problems += test_boot_menu(options.iso, options.output, firmware, options.timeout)
+    platform = PLATFORMS[options.architecture]
+    problems = check_system(platform, options.iso, options.output, options.timeout)
+    for firmware in platform["firmwares"]:
+        problems += check_boot_menu(platform, options.iso, options.output, firmware, options.timeout)
     if problems:
         print("\nNot ready: " + "; ".join(problems))
         return 1

@@ -2,16 +2,36 @@
 # The live-build options for Cys. Run through scripts/build.sh.
 set -e
 
+# PCs (amd64) start through BIOS or UEFI. ARM machines, such as virtual machines
+# on Apple chip Macs, only have UEFI.
+architecture=$(dpkg --print-architecture)
+case "$architecture" in
+	amd64)
+		image=iso-hybrid
+		bootloaders="syslinux,grub-efi"
+		secure_boot=enable
+		;;
+	arm64)
+		image=iso
+		bootloaders="grub-efi"
+		secure_boot=auto
+		;;
+	*)
+		echo "Cys does not support $architecture." >&2
+		exit 1
+		;;
+esac
+
 lb config noauto \
 	--mode debian \
 	--distribution trixie \
-	--architectures amd64 \
+	--architectures "$architecture" \
 	--archive-areas "main" \
 	--security true \
 	--updates true \
-	--binary-image iso-hybrid \
-	--bootloaders "syslinux,grub-efi" \
-	--uefi-secure-boot enable \
+	--binary-image "$image" \
+	--bootloaders "$bootloaders" \
+	--uefi-secure-boot "$secure_boot" \
 	--bootappend-live "boot=live components quiet splash username=live hostname=cys" \
 	--firmware-chroot false \
 	--firmware-binary false \

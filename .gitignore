@@ -5,7 +5,8 @@
 /cache/
 /chroot/
 /chroot.*
-/cys-amd64.*
+/cys-amd64*
+/cys-arm64*
 /local/
 /out/
 /boot-test/

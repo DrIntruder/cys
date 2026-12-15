@@ -28,9 +28,15 @@ jobs:
       - run: python3 -m pytest -q tests
 
   build:
-    name: Build the ISO
+    name: Build the ISO (${{ matrix.architecture }})
     needs: check
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { architecture: amd64, runner: ubuntu-24.04 }
+          - { architecture: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:
       - name: Free disk space
@@ -42,7 +48,7 @@ jobs:
         run: docker run --rm --privileged -v "$PWD:/cys" -w /cys debian:trixie bash scripts/build.sh
       - uses: actions/upload-artifact@v6
         with:
-          name: cys-iso
+          name: cys-iso-${{ matrix.architecture }}
           path: |
             out/*.iso
             out/SHA256SUMS
@@ -53,35 +59,44 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: build-log
+          name: build-log-${{ matrix.architecture }}
           path: out/build.log
           retention-days: 14
 
   boot:
-    name: Start it and check the desktop
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    name: Start it and check the desktop (${{ matrix.architecture }})
+    needs: [check, build]
+    if: ${{ !cancelled() && needs.check.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { architecture: amd64, runner: ubuntu-24.04, packages: qemu-system-x86 ovmf, timeout: 300 }
+          # GitHub's ARM machines have no hardware virtualisation, so this one is slow.
+          - { architecture: arm64, runner: ubuntu-24.04-arm, packages: qemu-system-arm qemu-efi-aarch64, timeout: 2400 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v7
         with:
-          name: cys-iso
+          name: cys-iso-${{ matrix.architecture }}
           path: out
       - name: Allow fast virtual machines
+        if: matrix.architecture == 'amd64'
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends qemu-system-x86 ovmf xorriso python3-pil
+          sudo apt-get install --yes --no-install-recommends ${{ matrix.packages }} xorriso python3-pil
       - run: (cd out && sha256sum --check SHA256SUMS)
-      - run: python3 scripts/boot_test.py out/cys-1-alpha-amd64.iso
+      - run: python3 scripts/boot_test.py out/*.iso --architecture ${{ matrix.architecture }} --timeout ${{ matrix.timeout }}
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: boot-test
+          name: boot-test-${{ matrix.architecture }}
           path: boot-test
           retention-days: 14

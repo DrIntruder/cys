@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the Cys ISO into out/. Run as root inside Debian 13, for example:
+# Builds the Cys ISO into out/, for the kind of processor it runs on. Run as root inside Debian 13, for example:
 #
 #   docker run --rm --privileged -v "$PWD:/cys" -w /cys debian:trixie bash scripts/build.sh
 set -euo pipefail
@@ -31,11 +31,13 @@ scripts/prepare_bootloaders.sh
 mkdir -p out
 lb build 2>&1 | tee out/build.log
 
-iso=cys-amd64.hybrid.iso
-if [ ! -s "$iso" ]; then
-	echo "The build finished without producing $iso. See out/build.log." >&2
+architecture=$(dpkg --print-architecture)
+name=cys-1-alpha-$architecture.iso
+iso=$(find . -maxdepth 1 -name "cys-$architecture*.iso" -size +0)
+if [ ! -f "$iso" ]; then
+	echo "The build finished without producing an ISO. See out/build.log." >&2
 	exit 1
 fi
-mv "$iso" out/cys-1-alpha-amd64.iso
-(cd out && sha256sum cys-1-alpha-amd64.iso > SHA256SUMS)
+mv "$iso" "out/$name"
+(cd out && sha256sum "$name" > SHA256SUMS)
 ls -lh out
