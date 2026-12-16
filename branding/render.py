@@ -43,3 +43,5 @@ for name, shape in {
     "dot": '<circle cx="9" cy="9" r="4" fill="#fff"/>',
 }.items():
     png(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18">{shape}</svg>', installer / f"{name}.png", 36, 36)
+png('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1" fill="#6a2bf0"/></svg>',
+    SHARE / "cys/boot-theme/select_c.png", 16, 16)
