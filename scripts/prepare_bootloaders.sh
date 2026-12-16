@@ -37,6 +37,12 @@ else
 	warn "isolinux.cfg not found, so the BIOS menu may wait for a key"
 fi
 
+# The chosen line in the UEFI menu is only slightly brighter in the stock theme.
+find "$target" -name 'theme.txt*' -exec sed -i \
+	-e 's/^title-text:.*/title-text: ""/' \
+	-e 's/selected_item_color *= *"[^"]*"/selected_item_color = "#c193ff"/' \
+	-e 's/\([[:space:]]\)item_color *= *"[^"]*"/\1item_color = "#8a8aa8"/' {} \;
+
 uefi=$target/grub-pc/config.cfg
 if [ -f "$uefi" ]; then
 	printf '\nset default=0\nset timeout=5\n' >> "$uefi"
