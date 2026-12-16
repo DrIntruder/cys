@@ -111,7 +111,7 @@ jobs:
       matrix:
         include:
           - { architecture: amd64, runner: ubuntu-24.04, packages: qemu-system-x86 ovmf, slow: 1 }
-          - { architecture: arm64, runner: ubuntu-24.04-arm, packages: qemu-system-arm qemu-efi-aarch64 ipxe-qemu, slow: 8 }
+          - { architecture: arm64, runner: ubuntu-24.04-arm, packages: qemu-system-arm qemu-efi-aarch64 ipxe-qemu, slow: 4 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 340
     steps:
