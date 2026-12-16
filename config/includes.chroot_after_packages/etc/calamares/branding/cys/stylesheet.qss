@@ -1,6 +1,8 @@
 /* Cys colours for the installer */
 QWidget { background-color: #101228; color: #f1f1ff; font-size: 14px; }
-#sidebarApp, #sidebarApp QWidget { background-color: #0b0d20; }
+#sidebarApp, #sidebarApp QWidget { background-color: #0b0d20; border: none; }
+/* The installer always writes these labels in black, so they need a light panel. */
+PartitionLabelsView { background-color: #e4e5fa; }
 QLineEdit, QComboBox, QListView, QTreeView, QTextEdit, QPlainTextEdit, QTextBrowser, QSpinBox {
   background-color: #1b1e3d; color: #f1f1ff; border: 1px solid #3a3d70; border-radius: 6px; padding: 6px;
   selection-background-color: #6a2bf0; selection-color: #ffffff;
@@ -16,4 +18,6 @@ QCheckBox::indicator, QRadioButton::indicator { width: 18px; height: 18px; borde
 QCheckBox::indicator { border-radius: 5px; }
 QRadioButton::indicator { border-radius: 11px; }
 QCheckBox::indicator:checked, QRadioButton::indicator:checked { background-color: #8a3bff; border-color: #d9c8ff; }
+QCheckBox::indicator:checked { image: url(/etc/calamares/branding/cys/tick.png); }
+QRadioButton::indicator:checked { image: url(/etc/calamares/branding/cys/dot.png); }
 QToolTip { background-color: #1b1e3d; color: #f1f1ff; border: 1px solid #6a2bf0; }
