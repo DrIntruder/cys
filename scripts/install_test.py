@@ -111,7 +111,7 @@ def install(architecture, iso, work, disk, variables, output, timeout):
     options = f"boot=live components username={USER} user-fullname={USER} hostname=cys timezone=Indian/Mauritius"
     with Computer(architecture, [*disc(iso), "-kernel", str(kernel), "-initrd", str(initrd), "-append",
                    f"{options} systemd.debug_shell={PLATFORMS[architecture]['serial']}"], work, disk, variables) as machine:
-        shell = SerialShell(machine.connect(machine.serial))
+        shell = SerialShell(machine.connect(machine.serial), architecture == "arm64")
         if not shell.wait_ready(timeout) or run_checks(shell, INSTALLED[:1], timeout):
             return "the live system did not start"
         pause(15)
@@ -205,7 +205,7 @@ def check_installed(architecture, work, disk, variables, output, timeout):
             problems.append(name)
 
     with Computer(architecture, [], work, disk, variables, secure=architecture == "amd64") as machine:
-        shell = SerialShell(machine.connect(machine.serial))
+        shell = SerialShell(machine.connect(machine.serial), architecture == "arm64")
         try:
             print("Starting the installed system:", flush=True)
             if not unlock(machine, shell, output, "start", timeout):
