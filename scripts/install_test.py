@@ -5,7 +5,7 @@
 2. Starts the installed system with Secure Boot, signs in and checks it.
 3. Damages the system and goes back to before the damage from the start-up menu.
 
-Usage: install_test.py ISO [--output DIR]
+Usage: install_test.py ISO [--architecture amd64|arm64] [--slow TIMES] [--output DIR]
 """
 import argparse
 import shutil
@@ -19,20 +19,26 @@ from boot_test import AS_USER, PLATFORMS, USER, Machine, SerialShell, disc, extr
 
 PASSPHRASE, PASSWORD = "cys-test-2026", "user-pass-77"
 SCREEN = (1280, 800)
+slow = 1  # how many times slower than a normal computer this one is
 DESKTOP = AS_USER + f"DISPLAY=:0 WAYLAND_DISPLAY=wayland-0 USER={USER} HOME=/home/{USER} "
 CYS = "python3 -c 'import sys; sys.path.insert(0, \"/usr/lib/cys\"); from cys import snapshots, status; {}'"
 NOTE = f"/home/{USER}/Documents/note.txt"
 
+SECURE_BOOT = [("Secure Boot is on", "mokutil --sb-state | grep enabled")]
 INSTALLED = [
     ("the person is signed in", f"pgrep -u {USER} -x gnome-shell"),
     ("the disk is encrypted with LUKS2", "cryptsetup status $(findmnt -no SOURCE / | cut -d[ -f1) | grep LUKS2"),
-    ("Secure Boot is on", "mokutil --sb-state | grep enabled"),
     ("AppArmor is on", "systemctl is-active apparmor && aa-status --enabled"),
     ("the firewall is on", "ufw status | grep -w active"),
     ("security updates are on", "systemctl is-active apt-daily-upgrade.timer && "
      "unattended-upgrade --dry-run --debug 2>&1 | grep 'Debian-Security'"),
     ("the installer and live system are gone", "! command -v calamares && ! dpkg -s live-boot 2>/dev/null | grep -w installed"),
     ("nobody is administrator without a password", f"! runuser -u {USER} -- sudo -n true"),
+    ("dates are in the chosen language", "cat /etc/default/locale; ! grep LC_ /etc/default/locale && grep LANG=en_US /etc/default/locale"),
+    ("the start-up screen is Cys's own",
+     "mkdir -p /tmp/start && unmkinitramfs /boot/initrd.img-$(uname -r) /tmp/start && "
+     "cmp $(find /tmp/start -path '*themes/cys/watermark.png') /usr/share/plymouth/themes/cys/watermark.png && "
+     "grep -rq 'Type your disk passphrase' /tmp/start --include=functions; result=$?; rm -rf /tmp/start; [ $result = 0 ]"),
     ("nothing failed to start", "! systemctl --failed --no-legend --plain | grep ."),
 ]
 PROTECTED = [
@@ -54,21 +60,27 @@ PROTECTED = [
 ]
 
 
+def pause(seconds):
+    time.sleep(seconds * slow)
+
+
 class Computer(Machine):
     """A machine with a disk, a mouse and UEFI."""
 
-    def __init__(self, arguments, workdir, disk, variables, secure=False):
-        platform = dict(PLATFORMS["amd64"])
-        code = "/usr/share/OVMF/OVMF_CODE_4M.fd"
-        extra = []
+    def __init__(self, architecture, arguments, workdir, disk, variables, secure=False):
+        platform = dict(PLATFORMS[architecture])
+        code, extra = platform["uefi"][0], []
         if secure:
             code = "/usr/share/OVMF/OVMF_CODE_4M.ms.fd"
             platform["qemu"] = [part.replace("q35", "q35,smm=on") for part in platform["qemu"]]
             extra = ["-global", "driver=cfi.pflash01,property=secure,value=on"]
+        if architecture == "amd64":  # the ARM machine has these already
+            extra += ["-device", "virtio-tablet-pci", "-device", "qemu-xhci"]
         self.serial = Path(workdir) / "serial.sock"
+        self.serial.unlink(missing_ok=True)
         super().__init__(platform, [
             *extra, "-drive", f"if=pflash,format=raw,readonly=on,file={code}",
-            "-drive", f"if=pflash,format=raw,file={variables}", "-device", "virtio-tablet-pci", "-device", "qemu-xhci",
+            "-drive", f"if=pflash,format=raw,file={variables}",
             "-drive", f"if=none,id=disk,file={disk},format=qcow2,cache=unsafe",
             "-device", "virtio-blk-pci,drive=disk", "-serial", f"unix:{self.serial},server=on,wait=off",
             *arguments], workdir)
@@ -78,70 +90,70 @@ class Computer(Machine):
             {"type": "abs", "data": {"axis": axis, "value": value * 32767 // size}}
             for axis, value, size in (("x", x, SCREEN[0]), ("y", y, SCREEN[1]))])
         for down in (True, False):
-            time.sleep(.15)
+            pause(.15)
             self.command_qmp("input-send-event",
                              events=[{"type": "btn", "data": {"button": "left", "down": down}}])
-        time.sleep(.5)
+        pause(.5)
 
     def combo(self, *keys):
         self.command_qmp("send-key", keys=[{"type": "qcode", "data": key} for key in keys])
-        time.sleep(.5)
+        pause(.5)
 
     def write(self, text):
         for letter in text:
             self.press("minus" if letter == "-" else letter)
-            time.sleep(.07)
+            pause(.07)
 
 
-def install(iso, work, disk, variables, output, timeout):
+def install(architecture, iso, work, disk, variables, output, timeout):
     """Return a problem, or None once Cys is installed."""
     kernel, initrd = extract_kernel(iso, work / "live")
     options = f"boot=live components username={USER} user-fullname={USER} hostname=cys timezone=Indian/Mauritius"
-    with Computer([*disc(iso), "-kernel", str(kernel), "-initrd", str(initrd), "-append",
-                   f"{options} systemd.debug_shell=ttyS0"], work, disk, variables) as machine:
+    with Computer(architecture, [*disc(iso), "-kernel", str(kernel), "-initrd", str(initrd), "-append",
+                   f"{options} systemd.debug_shell={PLATFORMS[architecture]['serial']}"], work, disk, variables) as machine:
         shell = SerialShell(machine.connect(machine.serial))
         if not shell.wait_ready(timeout) or run_checks(shell, INSTALLED[:1], timeout):
             return "the live system did not start"
-        time.sleep(15)
+        pause(15)
 
         def page(name):
-            time.sleep(3)
+            pause(3)
             machine.screenshot().save(output / f"install-{name}.png")
         shell.run(f"X=$(ls /run/user/1000/.mutter-Xwaylandauth* | head -1); {DESKTOP} XAUTHORITY=$X "
                   "setsid -f sh -c '/usr/libexec/cys-install > /tmp/install.log 2>&1'")
-        time.sleep(12)
+        pause(12)
         page("1-welcome")
         machine.combo("alt", "n")
         page("2-place")
         machine.combo("alt", "n")
         page("3-keyboard")
         machine.combo("alt", "n")
-        time.sleep(3)
+        pause(3)
         machine.click(312, 172)  # erase disk
-        time.sleep(1)
+        pause(1)
         for field in (541, 770):
             machine.click(field, 522)
             machine.write(PASSPHRASE)
         page("4-disk")
         machine.combo("alt", "n")
-        time.sleep(2)
+        pause(2)
         machine.write(USER)
         for _ in range(3):
             machine.press("tab")
-            time.sleep(.3)
+            pause(.3)
         machine.write(PASSWORD)
         machine.press("tab")
-        time.sleep(.3)
+        pause(.3)
         machine.write(PASSWORD)
         page("5-person")
         machine.combo("alt", "n")
         page("6-summary")
         machine.combo("alt", "i")
-        time.sleep(2)
+        pause(2)
         machine.combo("alt", "i")
         log, deadline = "/root/.cache/calamares/session.log", time.monotonic() + timeout * 3
         while time.monotonic() < deadline:
-            time.sleep(10)
+            pause(10)
             if shell.run(f"grep -E 'completion: (succeeded|failed)|Installation failed' {log}")[0] == 0:
                 break
         page("7-finished")
@@ -152,8 +164,8 @@ def install(iso, work, disk, variables, output, timeout):
         # Only for this test: a root shell on the serial port of the installed system.
         status, details = shell.run(
             "set -x; mkdir -p /target && mount -o subvol=@ /dev/mapper/luks-* /target && mount /dev/vda2 /target/boot && "
-            "mount /dev/vda1 /target/boot/efi && echo 'GRUB_CMDLINE_LINUX_DEFAULT=\"quiet splash systemd.debug_shell=ttyS0\"' "
-            "> /target/etc/default/grub.d/zz-test.cfg && sed -i 's/quiet splash/quiet splash systemd.debug_shell=ttyS0/' "
+            f"mount /dev/vda1 /target/boot/efi && console={PLATFORMS[architecture]['serial']} && echo GRUB_CMDLINE_LINUX=systemd.debug_shell=$console "
+            "> /target/etc/default/grub.d/zz-test.cfg && sed -i \"/^\\tlinux/s/\\$/ systemd.debug_shell=$console/\" "
             "/target/boot/grub/grub.cfg; echo $?; cat /target/etc/fstab /target/etc/crypttab /target/etc/default/locale; "
             "find /target/boot/efi -type f; sed -n '/09_cys ###/,/END.*09_cys/p' /target/boot/grub/grub.cfg; "
             "umount -R /target && sync", 60)
@@ -164,27 +176,27 @@ def install(iso, work, disk, variables, output, timeout):
 def unlock(machine, shell, output, name, timeout):
     """Type the disk passphrase until the system carries on."""
     deadline = time.monotonic() + timeout
-    time.sleep(15)
+    pause(15)
     machine.screenshot().save(output / f"{name}-passphrase.png")
     while time.monotonic() < deadline:
         machine.write(PASSPHRASE)
         machine.press("ret")
-        if shell.wait_ready(40):
+        if shell.wait_ready(40 * slow):
             return True
     return False
 
 
 def sign_in(machine, shell, timeout):
     run_checks(shell, [("the sign-in screen appeared", "pgrep -u Debian-gdm gnome-shell")], timeout)
-    time.sleep(10)
+    pause(10)
     machine.press("ret")
-    time.sleep(3)
+    pause(3)
     machine.write(PASSWORD)
     machine.press("ret")
-    time.sleep(15)
+    pause(15)
 
 
-def check_installed(work, disk, variables, output, timeout):
+def check_installed(architecture, work, disk, variables, output, timeout):
     problems = []
 
     def check(shell, checks, seconds):
@@ -192,7 +204,7 @@ def check_installed(work, disk, variables, output, timeout):
             print(f"  FAILED  {name}\n{details}", flush=True)
             problems.append(name)
 
-    with Computer([], work, disk, variables, secure=True) as machine:
+    with Computer(architecture, [], work, disk, variables, secure=architecture == "amd64") as machine:
         shell = SerialShell(machine.connect(machine.serial))
         try:
             print("Starting the installed system:", flush=True)
@@ -200,7 +212,7 @@ def check_installed(work, disk, variables, output, timeout):
                 return ["the installed system did not start"]
             print("  ok      the passphrase opened the disk", flush=True)
             sign_in(machine, shell, timeout)
-            check(shell, INSTALLED, 120)
+            check(shell, INSTALLED + (SECURE_BOOT if architecture == "amd64" else []), 120 * slow)
             machine.screenshot().save(output / "installed-desktop.png")
             print("Protection:", flush=True)
             check(shell, PROTECTED, 0)
@@ -209,20 +221,20 @@ def check_installed(work, disk, variables, output, timeout):
             print("Going back after a bad update:", flush=True)
             shell.run("touch /etc/this-is-the-broken-one; mv /usr/lib/systemd/systemd /usr/lib/systemd/gone; sync", 60)
             machine.command_qmp("system_reset")
-            time.sleep(4)
-            for _ in range(40):  # hold the menu before it starts by itself
-                machine.press("down")
+            pause(4)
+            for _ in range(40 * slow):  # hold the menu before it starts by itself
+                machine.press("up")
                 time.sleep(.2)
                 if machine.screenshot().getcolors(60) is None:
                     break
-            time.sleep(.5)
+            pause(.5)
             machine.press("home")
-            time.sleep(.5)
+            pause(.5)
             machine.press("down")
-            time.sleep(.5)
+            pause(.5)
             machine.screenshot().save(output / "menu.png")
             machine.press("ret")
-            time.sleep(1)
+            pause(1)
             machine.screenshot().save(output / "menu-go-back.png")
             machine.press("ret")
             if not unlock(machine, shell, output, "go-back", timeout):
@@ -236,23 +248,36 @@ def check_installed(work, disk, variables, output, timeout):
 
 
 def check_usb_lock(machine, shell, problems):
-    """Plug in a keyboard while the screen is locked, then another while it is not."""
-    def blocked():
-        return shell.run("usbguard list-devices --blocked | grep -c QEMU")[1].strip()
+    """Plug in a USB stick while the screen is locked, then while it is not.
+
+    GNOME lets plain keyboards and mice through, so a person is never locked out.
+    """
+    def listed(kind):
+        return shell.run(f"usbguard list-devices --{kind} | grep -c 'QEMU USB HARDDRIVE'")[1].strip()
+
+    def plug(name):
+        stick = machine.workdir / f"{name}.img"
+        stick.write_bytes(bytes(1 << 20))
+        machine.command_qmp("blockdev-add", driver="raw", **{
+            "node-name": name, "file": {"driver": "file", "filename": str(stick)}})
+        machine.command_qmp("device_add", driver="usb-storage", drive=name, id=f"{name}-stick")
+        pause(5)
+
+    def answers():
+        return listed("blocked"), listed("allowed"), shell.run("ls /sys/block | grep -c '^sd'")[1].strip()
     shell.run("loginctl lock-sessions")
-    time.sleep(6)
-    machine.command_qmp("device_add", driver="usb-kbd", id="stranger")
-    time.sleep(4)
-    locked = blocked()
+    pause(6)
+    plug("stranger")
+    locked = answers()
+    machine.command_qmp("device_del", id="stranger-stick")
     shell.run("loginctl unlock-sessions")
-    time.sleep(6)
-    machine.command_qmp("device_add", driver="usb-mouse", id="friend")
-    time.sleep(4)
-    unlocked = shell.run("usbguard list-devices --allowed | grep -c 'USB Mouse'")[1].strip()
-    if locked == "1" and unlocked == "1":
-        print("  ok      new USB devices are refused only while locked", flush=True)
+    pause(6)
+    plug("friend")
+    unlocked = answers()
+    if locked == ("1", "0", "0") and unlocked == ("0", "1", "1"):
+        print("  ok      a USB stick is refused only while the screen is locked", flush=True)
     else:
-        print(f"  FAILED  USB lock: {locked} refused while locked, {unlocked} allowed after\n"
+        print(f"  FAILED  USB lock (refused, allowed, usable): locked {locked}, unlocked {unlocked}\n"
               + shell.run("usbguard list-devices; journalctl -b --no-pager | grep -iE 'usb-prot|usbguard' | tail -n 15")[1])
         problems.append("the USB lock does not work")
 
@@ -260,24 +285,32 @@ def check_usb_lock(machine, shell, problems):
 def main():
     parser = argparse.ArgumentParser(description="Install Cys in QEMU and check the installed system.")
     parser.add_argument("iso", type=Path)
+    parser.add_argument("--architecture", choices=PLATFORMS, default="amd64")
+    parser.add_argument("--slow", type=int, default=1, help="wait this many times longer, without hardware virtualisation")
     parser.add_argument("--output", type=Path, default=Path("install-test"))
     parser.add_argument("--timeout", type=int, default=240, help="seconds allowed for each stage")
     options = parser.parse_args()
+    global slow
+    slow = options.slow
+    options.timeout *= slow
+    architecture = options.architecture
     options.output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=".") as folder:
         work = Path(folder).resolve()
         disk = work / "disk.qcow2"
         subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", str(disk), "40G"], check=True)
-        first = shutil.copy("/usr/share/OVMF/OVMF_VARS_4M.fd", work / "first.fd")
+        first = shutil.copy(PLATFORMS[architecture]["uefi"][1], work / "first.fd")
         print("Installing:", flush=True)
-        problem = install(options.iso.resolve(), work, disk, first, options.output, options.timeout)
+        problem = install(architecture, options.iso.resolve(), work, disk, first, options.output, options.timeout)
         if problem:
             problems = [problem]
         else:
             print("  ok      the installer finished", flush=True)
             # Fresh firmware settings: the disk must start on a computer that has never seen it.
-            secure = shutil.copy("/usr/share/OVMF/OVMF_VARS_4M.ms.fd", work / "secure.fd")
-            problems = check_installed(work, disk, secure, options.output, options.timeout)
+            # On a PC, also with Secure Boot, which needs Microsoft's keys.
+            fresh = "/usr/share/OVMF/OVMF_VARS_4M.ms.fd" if architecture == "amd64" else PLATFORMS[architecture]["uefi"][1]
+            second = shutil.copy(fresh, work / "second.fd")
+            problems = check_installed(architecture, work, disk, second, options.output, options.timeout)
     print("\nNot ready: " + "; ".join(problems) if problems else "\nAll checks passed.")
     return 1 if problems else 0
 

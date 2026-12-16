@@ -1,0 +1,14 @@
+#!/bin/sh
+# Finishing touches to the start-up screen. Debian's own hook puts its logo on
+# it, and asks for the disk by a long code instead of in plain words.
+case "$1" in prereqs) echo "plymouth cryptroot"; exit 0 ;; esac
+
+theme=/usr/share/plymouth/themes/cys
+if [ -d "$DESTDIR$theme" ]; then
+	cp "$theme/watermark.png" "$DESTDIR$theme/watermark.png"
+fi
+for file in "$DESTDIR/lib/cryptsetup/functions" "$DESTDIR/usr/lib/cryptsetup/functions"; do
+	[ -f "$file" ] && [ ! -L "$file" ] &&
+		sed -i "s/Please unlock disk \$CRYPTTAB_NAME: /Type your disk passphrase to start: /" "$file"
+done
+exit 0

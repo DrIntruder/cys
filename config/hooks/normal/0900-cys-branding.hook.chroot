@@ -46,6 +46,20 @@ systemctl enable ufw.service apparmor.service cys-virus-lab.service cys-fake-dns
 sed -i -E -e 's/^(ImplicitPolicyTarget|PresentDevicePolicy|PresentControllerPolicy|InsertedDevicePolicy)=.*/\1=allow/' \
 	-e 's/^InsertedDevicePolicy=.*/InsertedDevicePolicy=apply-policy/' /etc/usbguard/usbguard-daemon.conf
 
+# More apps for Cys Store. Flatpak checks them against the key in this file.
+install -d /etc/flatpak/remotes.d
+python3 - <<'PYTHON'
+import urllib.request
+data = urllib.request.urlopen("https://dl.flathub.org/repo/flathub.flatpakrepo", timeout=60).read()
+assert b"Url=https://dl.flathub.org/repo/" in data and b"GPGKey=" in data
+with open("/etc/flatpak/remotes.d/flathub.flatpakrepo", "wb") as file:
+    file.write(data)
+PYTHON
+
+# 09_cys writes the start-up menu, so the stock list would only repeat it.
+dpkg-statoverride --list /etc/grub.d/10_linux > /dev/null ||
+	dpkg-statoverride --update --add root root 0644 /etc/grub.d/10_linux
+
 dconf update
 gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor
 
@@ -59,6 +73,8 @@ sed -e "s|^Name=.*|Name=Cys|" \
 	-e "/^Name\[/d" \
 	-e "s|^Description=.*|Description=Cys start-up screen|" \
 	-e "s|^ImageDir=.*|ImageDir=$theme|" \
+	-e "s|^BackgroundStartColor=.*|BackgroundStartColor=0x070a20|" \
+	-e "s|^BackgroundEndColor=.*|BackgroundEndColor=0x150a38|" \
 	/usr/share/plymouth/themes/spinner/spinner.plymouth > "$theme/cys.plymouth"
 grep -q "^ImageDir=$theme$" "$theme/cys.plymouth"
 printf '[Daemon]\nTheme=cys\n' > /etc/plymouth/plymouthd.conf

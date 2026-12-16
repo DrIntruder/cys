@@ -68,6 +68,7 @@ CHECKS = [
     ("the system calls itself Cys", "grep -x ID=cys /etc/os-release"),
     ("updates cannot undo the name", "dpkg-divert --list /usr/lib/os-release | grep os-release.debian"),
     ("the Cys start-up screen is selected", "grep -x Theme=cys /etc/plymouth/plymouthd.conf"),
+    ("the store has apps from Flathub", "flatpak remotes --system --columns=name,url | grep dl.flathub.org"),
     ("Cys files belong to root",
      "test -z \"$(find /etc/dconf /usr/share/cys /usr/share/backgrounds/cys ! -user root)\""),
 ]
@@ -230,6 +231,7 @@ def disc(iso, start_from=False):
 
 # What must be true after choosing the Virus Lab in the boot menu.
 PRACTICE = f"{AS_USER} USER={USER} HOME=/home/{USER} cys-virus-lab --report /usr/share/cys/practice-virus.sh --seconds 120"
+OPEN = f"{AS_USER} USER={USER} HOME=/home/{USER} WAYLAND_DISPLAY=wayland-0 DISPLAY=:0 cys-virus-lab --report"
 LAB_CHECKS = [
     ("the Virus Lab is on", "test -e /run/cys/virus-lab-on"),
     ("the desktop still starts", f"pgrep -u {USER} -x gnome-shell"),
@@ -239,6 +241,12 @@ LAB_CHECKS = [
     ("the practice virus is caught",
      f"{PRACTICE} > /tmp/report; cat /tmp/report; grep -q 'start itself' /tmp/report && "
      "grep -q practice-virus.example /tmp/report && grep -q 203.0.113.66 /tmp/report && grep -q 'Deleted 6 files' /tmp/report"),
+    ("a web page is opened and watched",
+     "echo '<img src=http://hidden-in-the-page.example/a.png>' > /tmp/invoice.html; "
+     f"{OPEN} /tmp/invoice.html --seconds 100 > /tmp/report; cat /tmp/report; grep -q hidden-in-the-page.example /tmp/report"),
+    ("a document is opened and watched",
+     "printf 'a,b\\n1,2\\n' > /tmp/prices.csv; "
+     f"{OPEN} /tmp/prices.csv --seconds 60 > /tmp/report; cat /tmp/report; grep -q '\"stopped\": true' /tmp/report"),
 ]
 
 

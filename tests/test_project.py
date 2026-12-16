@@ -90,3 +90,18 @@ def test_missing_stock_boot_menu_is_an_error(project):
     result = prepare(project, "nowhere")
     assert result.returncode == 1
     assert "nowhere not found" in result.stderr
+
+
+def test_the_start_menu_pictures_are_in_the_image():
+    theme = IMAGE / "usr/share/cys/boot-theme"
+    for name in re.findall(r'"([\w-]+\.png)"', (theme / "theme.txt").read_text()):
+        assert Image.open(theme / name).size == (1280, 800)
+    assert "/usr/share/cys/boot-theme/" in (IMAGE / "usr/libexec/cys-finish-install").read_text()
+
+
+def test_the_passphrase_question_hides_the_disk_code(tmp_path):
+    functions = tmp_path / "lib/cryptsetup/functions"
+    functions.parent.mkdir(parents=True)
+    functions.write_text('keyscriptarg="Please unlock disk $CRYPTTAB_NAME: "\n')
+    subprocess.run([IMAGE / "etc/initramfs-tools/hooks/cys"], env={"DESTDIR": str(tmp_path), "PATH": "/usr/bin:/bin"}, check=True)
+    assert functions.read_text() == 'keyscriptarg="Type your disk passphrase to start: "\n'
