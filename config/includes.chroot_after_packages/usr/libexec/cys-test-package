@@ -18,7 +18,7 @@ python = work / "env/bin/python3"
 result = {"installed": False, "used": [], "missing": []}
 
 
-def run(*command, seconds=40):
+def run(*command, seconds=90):
     try:
         done = subprocess.run(list(map(str, command)), env=place, cwd=work, text=True, capture_output=True, timeout=seconds)
     except subprocess.TimeoutExpired:
@@ -26,7 +26,8 @@ def run(*command, seconds=40):
     return done.returncode, done.stdout + done.stderr
 
 
-run(sys.executable, "-m", "venv", "--system-site-packages", work / "env")
+# Without its own pip, which is the slow part. The system's pip installs into it instead.
+run(sys.executable, "-m", "venv", "--without-pip", "--system-site-packages", work / "env")
 status, said = run(python, "-m", "pip", "install", "--no-index", "--no-deps", "--no-build-isolation",
                    "--ignore-installed", sys.argv[1])
 result["installed"] = status == 0
@@ -39,7 +40,7 @@ if status == 0 and places:
         module = (item / "__init__.py").exists() if item.is_dir() else item.suffix in (".py", ".so")
         if not module or name.startswith("_") or name in ("pip", "setuptools", "pkg_resources", "distutils-precedence"):
             continue
-        status, said = run(python, "-c", "import importlib, sys; importlib.import_module(sys.argv[1])", name, seconds=20)
+        status, said = run(python, "-c", "import importlib, sys; importlib.import_module(sys.argv[1])", name, seconds=30)
         result["used"].append(name)
         missing = re.search(r"No module named '([^'.]+)", said)
         if status and missing:
