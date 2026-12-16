@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Answer every name lookup with an address that leads nowhere, and note the name."""
 import socket
+import time
 from pathlib import Path
 
 NOWHERE = bytes([192, 0, 2, 1])  # reserved for examples, never a real computer
@@ -37,7 +38,7 @@ def main():
             except IndexError:
                 continue
             with LOG.open("a") as log:
-                log.write(name + "\n")
+                log.write(f"{time.time():.3f} {name}\n")
             server.sendto(reply, sender)
 
 

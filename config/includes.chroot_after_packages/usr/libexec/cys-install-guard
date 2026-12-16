@@ -1,0 +1,167 @@
+#!/usr/bin/python3
+"""Runs just before "pip install": checks the packages, and asks if something looks wrong.
+
+Usage: cys-install-guard PYTHON PIP-ARGUMENTS. The exit status is 0 to go on.
+"""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/cys")
+from cys import guard  # noqa: E402
+
+WAIT = 600
+PLACE = {**os.environ, "CYS_INSTALL_GUARD": "off", "PIP_DISABLE_PIP_VERSION_CHECK": "1"}
+
+
+def pip(python, *arguments):
+    return subprocess.run([python, "-m", "pip", *map(str, arguments)], env=PLACE, capture_output=True, text=True, timeout=WAIT)
+
+
+def requirements(arguments):
+    """The packages named in the command, without options and their values."""
+    takes_value = {"-r", "--requirement", "-c", "--constraint", "-t", "--target", "-i", "--index-url", "--extra-index-url",
+                   "-f", "--find-links", "--prefix", "--root", "--platform", "--python-version", "--log", "--proxy",
+                   "--timeout", "--retries", "--trusted-host", "--cert", "--no-binary", "--only-binary", "-C", "--config-settings"}
+    named, skip = [], False
+    for part in arguments:
+        if skip:
+            skip = False
+        elif part in takes_value:
+            skip = True
+        elif not part.startswith("-"):
+            named.append(part)
+    return named
+
+
+def local(part):
+    """The file or folder an argument points at, or None if it is the name of a package."""
+    path = Path(part.removeprefix("file://")).expanduser()
+    return path if path.exists() and (path.is_dir() or "/" in part or path.suffix in (".whl", ".gz", ".zip", ".bz2", ".xz", ".tgz")) else None
+
+
+def from_source(name, folder):
+    """Fetch a package that only comes as source, without running any of it. Returns (path, name) or None."""
+    wanted = re.match(r"([A-Za-z0-9._-]+)(?:\[[^\]]*\])?(?:==([\w.!+]+))?$", name)
+    if not wanted:
+        return None
+    version = f"/{wanted[2]}" if wanted[2] else ""
+    try:
+        page = urllib.request.urlopen(f"https://pypi.org/pypi/{wanted[1]}{version}/json", timeout=30)
+    except urllib.error.HTTPError as problem:
+        if problem.code == 404:
+            return None
+        raise
+    with page as reply:
+        entry = next((item for item in json.load(reply)["urls"] if item["packagetype"] == "sdist"), None)
+    if not entry:
+        return None
+    with urllib.request.urlopen(entry["url"], timeout=120) as reply:
+        data = reply.read()
+    if hashlib.sha256(data).hexdigest() != entry["digests"]["sha256"]:
+        raise OSError("the download was damaged")
+    path = Path(folder) / Path(entry["filename"]).name
+    path.write_bytes(data)
+    return path, wanted[1]
+
+
+def collect(python, arguments, folder):
+    """Download what pip would install. Returns ([(path, name)], [notes]), or None to leave it all to pip."""
+    places = {part: local(part) for part in requirements(arguments[1:])}
+    archives = [path for path in places.values() if path and path.is_file()]
+    if archives:
+        found = [(path, path.name.split("-")[0]) for path in archives]
+        rest = [part for part in arguments if not places.get(part)]
+        more = collect(python, rest, folder) if requirements(rest[1:]) else None
+        notes = ["Other packages that a file brings with it were not checked."]
+        return found + (more[0] if more else []), notes + (more[1] if more else [])
+    report = Path(folder) / "report.json"
+    plan = pip(python, *arguments, "--dry-run", "--quiet", "--only-binary", ":all:", "--report", report)
+    if plan.returncode == 0 and report.exists():
+        items = json.loads(report.read_text())["install"]
+        if not items:
+            return [], []
+        links = []
+        for item in items:
+            link, hashes = item["download_info"]["url"], item["download_info"].get("archive_info", {}).get("hashes", {})
+            links.append(f"{link}#sha256={hashes['sha256']}" if "sha256" in hashes and "#" not in link else link)
+        # The same links as pip will use, so they come from its cache and are not downloaded twice.
+        got = pip(python, "download", "--quiet", "--no-deps", "--only-binary", ":all:", "-d", folder, *links)
+        if got.returncode:
+            return [], ["Cys could not download these packages to check them."]
+        wheels = {guard.plain(path.name.split("-")[0]): path for path in Path(folder).glob("*.whl")}
+        named = [item["metadata"]["name"] for item in items]
+        return [(wheels[guard.plain(name)], name) for name in named if guard.plain(name) in wheels], []
+    if "externally-managed" in plan.stderr:
+        return None  # pip refuses this anyway, and says why
+    found = [got for name in requirements(arguments[1:]) if not places[name] for got in [from_source(name, folder)] if got]
+    if not found:
+        return None  # a name that does not exist, for example. pip explains it.
+    return found, ["This runs the package's own code to install it, so Cys could not check what else it brings."]
+
+
+def main(python, arguments):
+    named = requirements(arguments[1:])
+    if "--dry-run" in arguments or (named and all(place and place.is_dir() for place in map(local, named))):
+        return 0  # a folder is the person's own project
+    print("\033[38;5;141mInstall Guard\033[0m is looking inside before anything runs…", flush=True)
+    with tempfile.TemporaryDirectory(prefix="cys-guard-") as folder:
+        try:
+            result = collect(python, arguments, folder)
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as problem:
+            result = [], [f"Cys could not check this: {problem}"]
+        if result is None:
+            return 0
+        packages, notes = result
+        warned = []
+        for path, name in packages:
+            try:
+                reasons = [reason for reason in guard.check(path, name) if reason.level == guard.HIGH]
+            except Exception as problem:  # a broken archive must not look like a safe one
+                reasons = [guard.Reason(guard.HIGH, f"Cys could not read it ({type(problem).__name__})")]
+            if reasons:
+                warned.append((name, reasons))
+    for note in notes:
+        print(note)
+    if not warned:
+        if packages:
+            print(f"Checked {len(packages)} package{'s' if len(packages) > 1 else ''}. Nothing unusual found.", flush=True)
+        return 0
+    print("\n\033[1;38;5;203mStop and check before you install this.\033[0m")
+    for name, reasons in warned:
+        print(f"\033[1m{name}\033[0m")
+        for reason in reasons[:6]:
+            print(f"  • {reason.text}" + (f" ({reason.where})" if reason.where else ""))
+    print("Honest packages sometimes do this too. Check the name, and who makes it, at https://pypi.org")
+    try:
+        with open("/dev/tty", "r+b", buffering=0) as terminal:
+            terminal.write(b"Type INSTALL to install it anyway, or press Enter to cancel: ")
+            answer = b""
+            while not answer.endswith(b"\n"):
+                part = terminal.read(1)
+                if not part:
+                    break
+                answer += part
+    except OSError:
+        sys.stdout.flush()
+        print("Cancelled, because there is nobody to ask. Set CYS_INSTALL_GUARD=off to skip this check.", file=sys.stderr)
+        return 1
+    if answer.strip() == b"INSTALL":
+        return 0
+    print("Cancelled. Nothing was installed.")
+    return 1
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1], sys.argv[2:]))
+    except KeyboardInterrupt:
+        print("\nCancelled. Nothing was installed.")
+        sys.exit(130)

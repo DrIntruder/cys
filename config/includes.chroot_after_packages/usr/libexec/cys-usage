@@ -1,0 +1,8 @@
+#!/usr/bin/python3
+"""Notes which apps use the camera, microphone and internet, for the weekly safety report."""
+import sys
+
+sys.path.insert(0, "/usr/lib/cys")
+from cys import usage  # noqa: E402
+
+usage.collect()

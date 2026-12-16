@@ -5,9 +5,10 @@ import json
 import sys
 import threading
 from dataclasses import asdict
+from pathlib import Path
 
 sys.path.insert(0, "/usr/lib/cys")
-from cys import status  # noqa: E402
+from cys import decoys, status  # noqa: E402
 
 LOOKS = {status.OK: ("emblem-ok-symbolic", "success"), status.PROBLEM: ("dialog-warning-symbolic", "warning"),
          status.UNKNOWN: ("dialog-question-symbolic", "dim-label"), status.LATER: ("content-loading-symbolic", "dim-label")}
@@ -23,7 +24,7 @@ STEPS = [
 ]
 
 
-def show_window():
+def show_window(hacked=False):
     import gi
     gi.require_version("Gtk", "4.0")
     gi.require_version("Adw", "1")
@@ -86,6 +87,7 @@ def show_window():
                     row.add_suffix(key)
                 group.add(row)
             box.append(group)
+            box.append(self.tools())
             box.append(self.options())
             hacked = Gtk.Button(label="I Think I've Been Hacked", halign=Gtk.Align.CENTER,
                                 css_classes=["pill", "destructive-action"])
@@ -93,8 +95,59 @@ def show_window():
             box.append(hacked)
             self.body.set_child(box)
 
+        def tools(self):
+            group = Adw.PreferencesGroup(title="Tools")
+            for title, words, icon, app in (
+                    ("Weekly Safety Report", "What used your camera, microphone and internet", "cys-report", "cys-report.desktop"),
+                    ("Undo an App", "See what an app changed and take it back", "cys-undo", "cys-undo.desktop"),
+                    ("Virus Lab", "Run a suspicious file in a throwaway computer", "cys-virus-lab", "cys-virus-lab.desktop"),
+                    ("Kali Box", "Security testing tools and practice targets", "cys-kali", "cys-kali.desktop")):
+                row = Adw.ActionRow(title=title, subtitle=words, activatable=True)
+                row.add_prefix(Gtk.Image(icon_name=icon, pixel_size=32))
+                row.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
+                row.connect("activated", lambda _row, app=app: Gio.DesktopAppInfo.new(app).launch([], None))
+                group.add(row)
+            return group
+
+        def switch(self, name, title, words, changed=None):
+            """A switch for something that is on unless a small file says it is off."""
+            off = Path.home() / ".config/cys" / f"{name}-off"
+            row = Adw.SwitchRow(title=title, subtitle=words, active=not off.exists(), sensitive=not status.lab_is_on())
+
+            def turned(row, _property):
+                off.parent.mkdir(parents=True, exist_ok=True)
+                if row.get_active():
+                    off.unlink(missing_ok=True)
+                else:
+                    off.touch()
+                if changed:
+                    changed(row.get_active())
+            row.connect("notify::active", turned)
+            return row
+
+        def switch_decoys(self, on):
+            if on:
+                decoys.plant(Path.home())
+            else:
+                for name in decoys.FILES:
+                    (Path.home() / name).unlink(missing_ok=True)
+            self.refresh()
+
+        def try_alarm(self):
+            run(["systemd-run", "--user", "--collect", "--slice=app.slice", "/usr/libexec/cys-practice-thief"])
+            self.toasts.add_toast(Adw.Toast(title="A pretend thief is looking for your secrets. Wait a moment."))
+
         def options(self):
             group = Adw.PreferencesGroup(title="Options")
+            alarm = self.switch("decoys", "Decoy alarm", "Freezes programs that open fake passwords, keys and photos",
+                                self.switch_decoys)
+            test = Gtk.Button(label="Try It", valign=Gtk.Align.CENTER, sensitive=not status.lab_is_on())
+            test.connect("clicked", lambda *_: self.try_alarm())
+            alarm.add_suffix(test)
+            group.add(alarm)
+            group.add(self.switch("install-guard", "Install Guard", "Looks inside Python packages before pip installs them"))
+            group.add(Adw.ActionRow(title="Panic key: Ctrl + Alt + P", subtitle="Goes offline, locks the screen and keeps "
+                                    "a copy of your files as they are"))
             blocking = Adw.SwitchRow(
                 title="Block known malicious websites",
                 subtitle="Uses Quad9, which sees the names of the sites you visit. Turn it off if a hotel or café "
@@ -196,18 +249,25 @@ def show_window():
             run(["nmcli", "networking", "off" if going_off else "on"], done)
 
     app = Adw.Application(application_id="linux.cys.Center")
-    app.connect("activate", lambda app: (app.get_active_window() or Window(app)).present())
+    def activate(app):
+        window = app.get_active_window() or Window(app)
+        window.present()
+        if hacked:
+            window.show_help()
+    app.connect("activate", activate)
     return app.run([])
 
 
 def main():
     parser = argparse.ArgumentParser(description="See whether this computer is protected.")
     parser.add_argument("--json", action="store_true", help="print the checks instead of opening a window")
-    if parser.parse_args().json:
+    parser.add_argument("--hacked", action="store_true", help="open the steps for a computer that may be hacked")
+    options = parser.parse_args()
+    if options.json:
         checks = status.all_checks()
         print(json.dumps({"headline": status.headline(checks)[0], "checks": [asdict(check) for check in checks]}, indent=2))
         return 0
-    return show_window()
+    return show_window(options.hacked)
 
 
 if __name__ == "__main__":

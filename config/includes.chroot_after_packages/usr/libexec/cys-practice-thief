@@ -1,0 +1,7 @@
+#!/bin/bash
+# The Cys practice thief, for trying the decoy alarm. It only reads fake files,
+# and sends nothing anywhere.
+for file in "$HOME/.ssh/id_rsa_old" "$HOME/.aws/credentials" "$HOME/Documents/.0-accounts.csv"; do
+	cat "$file" > /dev/null 2>&1
+done
+sleep 600

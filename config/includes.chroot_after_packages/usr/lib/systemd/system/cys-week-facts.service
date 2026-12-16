@@ -1,0 +1,7 @@
+[Unit]
+Description=Sum up the week for the Cys safety report
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/cys-week-facts
+Nice=15

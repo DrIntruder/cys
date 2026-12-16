@@ -9,8 +9,11 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+from . import decoys, package, replay
 
 ON = Path("/run/cys/virus-lab-on")
 REFUSED = Path("/run/cys/virus-lab-refused")
@@ -19,7 +22,7 @@ PRACTICE = Path("/usr/share/cys/practice-virus.sh")
 
 # How a program finds the desktop, so that documents can open.
 DESKTOP = ("WAYLAND_DISPLAY", "DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "XDG_CURRENT_DESKTOP")
-CALLS = "execve,open,openat,creat,rename,renameat,renameat2,unlink,unlinkat,connect"
+CALLS = "execve,chdir,open,openat,creat,rename,renameat,renameat2,unlink,unlinkat,connect"
 IGNORED = ("/dev/", "/proc/", "/sys/")
 STARTUP = re.compile(
     r"/\.config/(autostart|systemd/user)/|/\.(bashrc|profile|bash_profile|zshrc)$"
@@ -52,12 +55,15 @@ class CannotRun(Exception):
 @dataclass
 class Report:
     name: str
+    secrets: list = field(default_factory=list)
     startup: list = field(default_factory=list)
     contacts: list = field(default_factory=list)
     changed: list = field(default_factory=list)
     deleted: list = field(default_factory=list)
     programs: list = field(default_factory=list)
     stopped: bool = False  # still running when the time was up
+    notes: list = field(default_factory=list)  # what the person should know about the test itself
+    steps: list = field(default_factory=list)  # the Attack Replay
 
     def findings(self):
         """What to show: a plain sentence and its details, most worrying first."""
@@ -65,6 +71,11 @@ class Report:
             return one if len(items) == 1 else many.format(len(items))
 
         found = []
+        locked = next((step for step in self.steps if step["kind"] == "locked"), None)
+        if locked:
+            found.append((locked["text"], locked["details"]))
+        if self.secrets:
+            found.append((replay.sentence("secrets", self.secrets), self.secrets))
         if self.startup:
             found.append(("Tried to start itself every time the computer starts", self.startup))
         if self.contacts:
@@ -86,6 +97,11 @@ class Report:
 
 def command_for(path):
     """Work out how to run a file, or explain why it cannot run."""
+    try:
+        if package.is_package(path):
+            return [package.TESTER, str(path)]
+    except package.Locked as reason:
+        raise CannotRun(str(reason)) from None
     with open(path, "rb") as file:
         head = file.read(64)
     suffix = path.suffix.lower()
@@ -116,19 +132,21 @@ def command_for(path):
 
 
 def read_trace(lines, start, ignore=()):
-    """Turn strace output into lists of what happened."""
-    seen = {"changed": {}, "deleted": {}, "programs": {}, "contacts": {}}
-    folders = {}
+    """Turn strace output into lists of what happened, and the same actions with their times."""
+    seen = {"changed": {}, "deleted": {}, "programs": {}, "contacts": {}, "secrets": {}}
+    actions, folders, pending = [], {}, {}
 
     def note(kind, value):
         if kind in ("changed", "deleted") and (value.startswith(IGNORED) or value in ignore):
             return
+        if value not in seen[kind]:
+            actions.append((moment, kind, value))
         seen[kind][value] = True
 
-    pending = {}
     for line in lines:
         pid, _, call = line.strip().partition(" ")
-        call = call.strip()
+        stamped = re.match(r"\s*(\d+\.\d+) (.*)", call)
+        moment, call = (float(stamped[1]), stamped[2]) if stamped else (0.0, call.strip())
         # A call interrupted by another program is written in two parts.
         if call.endswith("<unfinished ...>"):
             pending[pid] = call[:-len("<unfinished ...>")].rstrip()
@@ -146,22 +164,44 @@ def read_trace(lines, start, ignore=()):
             if address and not address.group(2).startswith(("127.", "192.0.2.")) and address.group(2) != "::1":
                 note("contacts", f"{address.group(2)} (port {address.group(1)})")
             continue
-        if result < 0:
-            continue
-        paths = [os.path.normpath(os.path.join(folders.get(pid, start), text.encode().decode("unicode_escape", "replace")))
-                 for text in re.findall(r'"((?:[^"\\]|\\.)*)"', arguments)]
+        paths = []
+        # strace -y adds the folder a short name belongs to: unlinkat(3</home/harry/Pictures>, "a.jpg", 0)
+        for base, current, text in re.findall(r'(?:(AT_FDCWD|\d+)<([^>]*)>, )?"((?:[^"\\]|\\.)*)"', arguments):
+            if base == "AT_FDCWD":
+                folders[pid] = current
+            folder = current or folders.get(pid, start)
+            paths.append(os.path.normpath(os.path.join(folder, text.encode().decode("unicode_escape", "replace"))))
         if not paths:
             continue
-        if name == "execve":
+        # Looking for a secret that is not there still says what the program is after.
+        if name.startswith("open") and "O_DIRECTORY" not in arguments and replay.secret(paths[0]):
+            note("secrets", paths[0])
+        if result < 0:
+            continue
+        if name == "chdir":
+            folders[pid] = paths[0]
+        elif name == "execve":
             note("programs", paths[0])
         elif name.startswith("unlink"):
             if "AT_REMOVEDIR" not in arguments:
                 note("deleted", paths[0])
         elif name.startswith("rename"):
+            note("deleted", paths[0])
             note("changed", paths[1])
         elif name == "creat" or re.search(r"O_WRONLY|O_RDWR", arguments):
             note("changed", paths[0])
-    return {kind: list(values) for kind, values in seen.items()}
+    return {**{kind: list(values) for kind, values in seen.items()}, "actions": actions}
+
+
+def own_doing(command, kind, value):
+    """Is this what the program used for the test does by itself, whatever it opens?"""
+    if command[0] == package.TESTER:
+        return package.own_doing(kind, value)
+    if command[0] in OPENERS:
+        if kind == "programs":
+            return command[0].split("-")[0] in value
+        return bool((OWN_CONTACTS if kind == "contacts" else OWN_FILES).search(value))
+    return False
 
 
 def run(path, seconds=60, on_start=None):
@@ -175,34 +215,43 @@ def run(path, seconds=60, on_start=None):
             shutil.copy(path, sample)
         sample.chmod(0o755)
         command = command_for(sample)
+        decoys.plant(Path.home())  # something to find, for files that look for secrets
         lookups_before = len(LOOKUPS.read_text().splitlines()) if LOOKUPS.exists() else 0
         user = os.environ.get("USER", "harry")
         # strace runs as root so that a virus asking for more rights gets them, as it would for real.
         process = subprocess.Popen(
-            ["sudo", "-n", "timeout", "--kill-after=3", str(seconds), "strace", "-f", "-qq", "-s", "4096",
+            ["sudo", "-n", "timeout", "--kill-after=3", str(seconds), "strace", "-f", "-y", "-qq", "-ttt", "-s", "4096",
              "-e", f"trace={CALLS}", "-e", "signal=none", "-o", str(trace), "-u", user,
              "-E", f"HOME={Path.home()}", "-E", f"USER={user}", "-E", f"LOGNAME={user}",
              *[part for name in DESKTOP if name in os.environ for part in ("-E", f"{name}={os.environ[name]}")], *command],
             cwd=sample.parent, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             start_new_session=True)
+        began = time.time()
         if on_start:
             on_start(process)
         status = process.wait()
         subprocess.run(["sudo", "-n", "chmod", "a+r", str(trace)], check=False)
         lines = trace.read_text(errors="replace").splitlines() if trace.exists() else []
-        names = LOOKUPS.read_text().splitlines()[lookups_before:] if LOOKUPS.exists() else []
+        lookups = LOOKUPS.read_text().splitlines()[lookups_before:] if LOOKUPS.exists() else []
 
     seen = read_trace(lines, str(sample.parent), ignore=(str(sample),))
-    if command[0] in OPENERS:
-        seen["changed"] = [file for file in seen["changed"] if not OWN_FILES.search(file)]
-        seen["deleted"] = [file for file in seen["deleted"] if not OWN_FILES.search(file)]
-        seen["programs"] = [program for program in seen["programs"] if command[0].split("-")[0] not in program]
-        names = [name for name in names if not OWN_CONTACTS.search(name)]
-    report = Report(path.name, stopped=status in (124, 137))
-    report.changed, report.deleted = seen["changed"], seen["deleted"]
-    report.programs = [program for program in seen["programs"] if program != str(sample)]
-    report.contacts = list(dict.fromkeys(names)) + seen["contacts"]
-    report.startup = [file for file in report.changed if STARTUP.search(file)]
+    asked = [(float(moment), "contacts", name) for moment, name in (line.split(" ", 1) for line in lookups)]
+    actions = []
+    for moment, kind, value in sorted(asked + seen["actions"]):
+        if value == str(sample) or own_doing(command, kind, value):
+            continue
+        if kind == "changed" and STARTUP.search(value):
+            kind = "startup"
+        if (kind, value) not in {(other, name) for _, other, name in actions}:
+            actions.append((moment, kind, value))
+
+    def found(*kinds):
+        return [value for _, kind, value in actions if kind in kinds]
+    report = Report(path.name, stopped=status in (124, 137), steps=replay.steps(actions, began))
+    report.secrets, report.startup, report.deleted = found("secrets"), found("startup"), found("deleted")
+    report.changed, report.programs, report.contacts = found("changed", "startup"), found("programs"), found("contacts")
+    if command[0] == package.TESTER:
+        report.notes = package.notes()
     return report
 
 

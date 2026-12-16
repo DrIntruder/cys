@@ -40,7 +40,16 @@ sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf
 grep -qx 'ENABLED=yes' /etc/ufw/ufw.conf
 /usr/libexec/cys-fix updates
 systemctl enable ufw.service apparmor.service cys-virus-lab.service cys-fake-dns.service \
-	cys-snapshots.timer usbguard.service
+	cys-snapshots.timer usbguard.service cys-watch.service cys-week-facts.timer
+systemctl --global enable cys-alarm.path cys-usage.service cys-week-ready.timer
+# Install Guard steps in when pip is asked to install something, also inside
+# virtual environments, which all use this Python.
+for startup in /etc/python3.*/sitecustomize.py; do
+	{ cat "$startup"; cat /usr/share/cys/sitecustomize.py; } > /tmp/sitecustomize.py
+	replace "$startup" < /tmp/sitecustomize.py
+	rm /tmp/sitecustomize.py
+	python3 -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' "$startup"
+done
 # Out of the box USBGuard refuses every device, keyboards included. Cys only
 # wants it to refuse new ones while the screen is locked, which GNOME asks it to.
 sed -i -E -e 's/^(ImplicitPolicyTarget|PresentDevicePolicy|PresentControllerPolicy|InsertedDevicePolicy)=.*/\1=allow/' \
@@ -55,6 +64,11 @@ assert b"Url=https://dl.flathub.org/repo/" in data and b"GPGKey=" in data
 with open("/etc/flatpak/remotes.d/flathub.flatpakrepo", "wb") as file:
     file.write(data)
 PYTHON
+
+# The sign-in screen shows Debian's logo until told otherwise.
+greeter=/etc/gdm3/greeter.dconf-defaults
+sed -i "s|^#* *logo=.*|logo='/usr/share/plymouth/themes/cys/watermark.png'|" "$greeter"
+grep -q "^logo='/usr/share/plymouth/themes/cys/" "$greeter"
 
 # 09_cys writes the start-up menu, so the stock list would only repeat it.
 dpkg-statoverride --list /etc/grub.d/10_linux > /dev/null ||

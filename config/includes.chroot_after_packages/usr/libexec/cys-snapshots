@@ -13,7 +13,8 @@ def before_update():
         subprocess.run(["update-grub"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-ACTIONS = {"setup": snapshots.setup, "home": snapshots.keep_home, "before-update": before_update}
+ACTIONS = {"setup": snapshots.setup, "home": snapshots.keep_home, "before-update": before_update,
+           "protect": snapshots.protect, "release": snapshots.release}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in ACTIONS:

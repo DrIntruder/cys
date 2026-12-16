@@ -89,7 +89,7 @@ menu-item-hover-bg-color='rgba(122,53,255,0.38)'
 menu-item-hover-fg-color='rgb(255,255,255)'
 menu-item-active-bg-color='rgb(106,43,240)'
 menu-item-active-fg-color='rgb(255,255,255)'
-pinned-apps=[{'id': 'firefox-esr.desktop'}, {'id': 'libreoffice-startcenter.desktop'}, {'id': 'org.gnome.Terminal.desktop'}, {'id': 'org.gnome.Nautilus.desktop'}, {'id': 'vlc.desktop'}, {'id': 'gimp.desktop'}, {'id': 'org.keepassxc.KeePassXC.desktop'}, {'id': 'cys-time-machine.desktop'}, {'id': 'cys-virus-lab.desktop'}, {'id': 'org.gnome.Software.desktop'}, {'id': 'cys-center.desktop'}, {'id': 'org.gnome.Settings.desktop'}]
+pinned-apps=[{'id': 'firefox-esr.desktop'}, {'id': 'libreoffice-startcenter.desktop'}, {'id': 'org.gnome.Terminal.desktop'}, {'id': 'org.gnome.Nautilus.desktop'}, {'id': 'vlc.desktop'}, {'id': 'gimp.desktop'}, {'id': 'org.keepassxc.KeePassXC.desktop'}, {'id': 'cys-time-machine.desktop'}, {'id': 'cys-virus-lab.desktop'}, {'id': 'cys-undo.desktop'}, {'id': 'cys-report.desktop'}, {'id': 'cys-kali.desktop'}, {'id': 'org.gnome.Software.desktop'}, {'id': 'cys-center.desktop'}, {'id': 'org.gnome.Settings.desktop'}]
 category-icon-type='Full_Color'
 
 [org/gnome/shell/extensions/ding]
@@ -116,3 +116,16 @@ background-transparency-percent=8
 default-size-columns=92
 default-size-rows=22
 palette=['#1b1e3d', '#ff5c7a', '#35d46a', '#ffc857', '#4f8dff', '#a565ff', '#45d0ff', '#e4e4f7', '#4a4d7a', '#ff8099', '#6be893', '#ffdc8a', '#82aeff', '#c193ff', '#86e2ff', '#ffffff']
+
+# The panic key: offline, screen locked, files kept.
+[org/gnome/settings-daemon/plugins/media-keys]
+custom-keybindings=['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/cys-panic/']
+
+[org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/cys-panic]
+name='Cys panic key'
+command='cys-panic'
+binding='<Control><Alt>p'
+
+# Backups skip the decoys, so they do not set off the alarm.
+[org/gnome/deja-dup]
+exclude-list=['$TRASH', '$DOWNLOAD', '$HOME/.ssh/id_rsa_old', '$HOME/.aws/credentials', '$HOME/.config/accounts-old.csv', '$HOME/Documents/.0-accounts.csv', '$HOME/Pictures/.0-family.jpg']

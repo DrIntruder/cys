@@ -1,0 +1,6 @@
+[Unit]
+Description=Say that the weekly safety report is ready
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify Cys 0 cys "Your weekly safety report is ready" "Open Cys Center to see what used your camera, microphone and internet." "[]" "{}" 10000

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Kali Box
+Comment=Security testing tools in their own space, and practice targets
+Exec=cys-kali
+Icon=cys-kali
+Categories=System;Security;
+Keywords=kali;hacking;pentest;nmap;juice;practice;
+StartupWMClass=linux.cys.Kali

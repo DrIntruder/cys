@@ -1,0 +1,8 @@
+#!/usr/bin/python3
+"""The service behind the decoy alarm."""
+import sys
+
+sys.path.insert(0, "/usr/lib/cys")
+from cys import watch  # noqa: E402
+
+watch.Watcher().run()

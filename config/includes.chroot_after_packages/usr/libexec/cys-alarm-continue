@@ -1,0 +1,6 @@
+#!/bin/sh
+# Passes on what the person chose in the alarm window. pkexec runs it as root.
+set -eu
+case "${1:-}" in "" | *[!0-9-]*) exit 2 ;; esac
+[ -e "/run/cys/alarms/$1.json" ] || exit 0
+: > "/run/cys/alarms/$1.continue"

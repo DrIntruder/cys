@@ -1,0 +1,10 @@
+#!/usr/bin/python3
+"""Adds the decoy files to the signed-in person's home folder."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/cys")
+from cys import decoys  # noqa: E402
+
+if not (Path.home() / ".config/cys/decoys-off").exists():
+    decoys.plant(Path.home())

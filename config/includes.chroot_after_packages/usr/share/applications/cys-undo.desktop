@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Undo an App
+Comment=See what an app changed and take it back
+Exec=cys-undo
+Icon=cys-undo
+Categories=System;Utility;
+Keywords=remove;uninstall;undo;permissions;
+StartupWMClass=linux.cys.Undo

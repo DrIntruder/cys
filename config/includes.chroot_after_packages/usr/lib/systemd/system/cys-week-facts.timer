@@ -1,0 +1,9 @@
+[Unit]
+Description=Sum up the week for the Cys safety report, every day
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=1d
+
+[Install]
+WantedBy=timers.target

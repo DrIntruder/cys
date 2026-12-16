@@ -24,6 +24,7 @@ DESKTOP = AS_USER + f"DISPLAY=:0 WAYLAND_DISPLAY=wayland-0 USER={USER} HOME=/hom
 CYS = "python3 -c 'import sys; sys.path.insert(0, \"/usr/lib/cys\"); from cys import snapshots, status; {}'"
 NOTE = f"/home/{USER}/Documents/note.txt"
 
+MENU_COLOUR = (7, 10, 32)  # the background of the Cys start-up menu
 SECURE_BOOT = [("Secure Boot is on", "mokutil --sb-state | grep enabled")]
 INSTALLED = [
     ("the person is signed in", f"pgrep -u {USER} -x gnome-shell"),
@@ -35,6 +36,8 @@ INSTALLED = [
     ("the installer and live system are gone", "! command -v calamares && ! dpkg -s live-boot 2>/dev/null | grep -w installed"),
     ("nobody is administrator without a password", f"! runuser -u {USER} -- sudo -n true"),
     ("dates are in the chosen language", "cat /etc/default/locale; ! grep -v en_US /etc/default/locale && grep LANG=en_US /etc/default/locale"),
+    ("the sign-in screen has the Cys logo",
+     "grep -x \"logo='/usr/share/plymouth/themes/cys/watermark.png'\" /etc/gdm3/greeter.dconf-defaults"),
     ("the start-up screen is Cys's own",
      "mkdir -p /tmp/start && unmkinitramfs /boot/initrd.img-$(uname -r) /tmp/start && "
      "cmp $(find /tmp/start -path '*themes/cys/watermark.png') /usr/share/plymouth/themes/cys/watermark.png && "
@@ -223,12 +226,8 @@ def check_installed(architecture, work, disk, variables, output, timeout):
             print("Going back after a bad update:", flush=True)
             shell.run("touch /etc/this-is-the-broken-one; mv /usr/lib/systemd/systemd /usr/lib/systemd/gone; sync", 60)
             machine.command_qmp("system_reset")
-            pause(4)
-            for _ in range(40 * slow):  # hold the menu before it starts by itself
-                machine.press("up")
-                time.sleep(.2)
-                if machine.screenshot().getcolors(60) is None:
-                    break
+            if not hold_menu(machine, timeout):
+                return problems + ["the start-up menu did not appear"]
             pause(.5)
             machine.press("home")
             pause(.5)
@@ -242,11 +241,25 @@ def check_installed(architecture, work, disk, variables, output, timeout):
             if not unlock(machine, shell, output, "go-back", timeout):
                 return problems + ["going back did not repair the system"]
             check(shell, [
-                ("the system went back", "test -s /var/lib/cys/went-back-to && ! test -e /etc/this-is-the-broken-one"),
-                ("personal files stayed as they were", f"grep -x first {NOTE}")], 30)
+                ("the system went back", "ls -l /var/lib/cys /etc/this-is-the-broken-one; "
+                 "test -s /var/lib/cys/went-back-to && ! test -e /etc/this-is-the-broken-one"),
+                ("personal files stayed as they were", f"grep -x first {NOTE}")], 400)
         finally:
             machine.screenshot().save(output / "installed-last.png")
     return problems
+
+
+def hold_menu(machine, timeout):
+    """Press a key until the start-up menu is on the screen, which stops its countdown."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        machine.press("up")
+        time.sleep(.2)
+        screen = machine.screenshot()
+        corner = screen.getpixel((20, screen.height - 20))
+        if all(abs(value - wanted) < 6 for value, wanted in zip(corner, MENU_COLOUR)):
+            return True
+    return False
 
 
 def check_usb_lock(machine, shell, problems):

@@ -96,6 +96,7 @@ def test_the_start_menu_pictures_are_in_the_image():
     theme = IMAGE / "usr/share/cys/boot-theme"
     for name in re.findall(r'"([\w-]+\.png)"', (theme / "theme.txt").read_text()):
         assert Image.open(theme / name).size == (1280, 800)
+    assert Image.open(theme / "background.png").convert("RGB").getpixel((20, 780)) == (7, 10, 32)
     assert "/usr/share/cys/boot-theme/" in (IMAGE / "usr/libexec/cys-finish-install").read_text()
 
 
