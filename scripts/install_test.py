@@ -34,7 +34,7 @@ INSTALLED = [
      "unattended-upgrade --dry-run --debug 2>&1 | grep 'Debian-Security'"),
     ("the installer and live system are gone", "! command -v calamares && ! dpkg -s live-boot 2>/dev/null | grep -w installed"),
     ("nobody is administrator without a password", f"! runuser -u {USER} -- sudo -n true"),
-    ("dates are in the chosen language", "cat /etc/default/locale; ! grep LC_ /etc/default/locale && grep LANG=en_US /etc/default/locale"),
+    ("dates are in the chosen language", "cat /etc/default/locale; ! grep -v en_US /etc/default/locale && grep LANG=en_US /etc/default/locale"),
     ("the start-up screen is Cys's own",
      "mkdir -p /tmp/start && unmkinitramfs /boot/initrd.img-$(uname -r) /tmp/start && "
      "cmp $(find /tmp/start -path '*themes/cys/watermark.png') /usr/share/plymouth/themes/cys/watermark.png && "
