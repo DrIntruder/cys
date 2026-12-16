@@ -11,11 +11,12 @@ terminal-font: "Unifont Regular 16"
 	height = 44%
 	item_color = "#a6a8d0"
 	item_font = "Unifont Regular 16"
-	selected_item_color = "#d9b8ff"
+	selected_item_color = "#ffffff"
+	selected_item_pixmap_style = "select_*.png"
 	selected_item_font = "Unifont Regular 16"
-	item_height = 24
-	item_padding = 4
-	item_spacing = 10
+	item_height = 32
+	item_padding = 12
+	item_spacing = 6
 }
 
 + label {
