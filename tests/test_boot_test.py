@@ -38,6 +38,16 @@ def test_a_silent_machine_is_not_ready():
     assert not boot_test.SerialShell(ours).wait_ready(1)
 
 
+def test_a_talkative_machine_is_never_kept_waiting():
+    ours, theirs = socket.socketpair()
+    shell = boot_test.SerialShell(ours)
+    writer = threading.Thread(target=theirs.sendall, args=(b"message\n" * 500_000,), daemon=True)
+    writer.start()
+    writer.join(20)
+    assert not writer.is_alive()
+    assert shell._read_until("message", 1)
+
+
 def test_checks_are_retried_until_they_pass(shell, tmp_path):
     shell.wait_ready(10)
     flag = tmp_path / "flag"
