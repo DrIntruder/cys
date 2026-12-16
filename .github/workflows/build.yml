@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v6
       - run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends python3-pytest python3-pil shellcheck \
+          sudo apt-get install --yes --no-install-recommends python3-pytest python3-yaml python3-pil shellcheck \
             qemu-system-x86 qemu-system-arm ovmf ipxe-qemu
       - run: shellcheck auto/config scripts/*.sh config/hooks/normal/*-cys-*.hook.*
       - run: python3 -m pytest -q tests

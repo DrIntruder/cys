@@ -15,4 +15,6 @@ if [ ! -d /sys/firmware/efi ]; then
 fi
 # For Mauritius the installer would pick Creole dates whatever the language.
 sudo sed -i '/^mfe_MU/d' /usr/share/i18n/SUPPORTED
-exec sudo --preserve-env=DISPLAY,XAUTHORITY env QT_QPA_PLATFORM=xcb calamares
+# Keep the screen on and unlocked while it works.
+exec gnome-session-inhibit --app-id cys-install --reason "Installing Cys" --inhibit idle:suspend:logout \
+	sudo --preserve-env=DISPLAY,XAUTHORITY env QT_QPA_PLATFORM=xcb calamares
