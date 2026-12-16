@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Panic key
+Exec=cys-panic
+Icon=cys-center
+NoDisplay=true
+StartupWMClass=linux.cys.Panic

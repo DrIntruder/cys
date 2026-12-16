@@ -79,3 +79,15 @@ def test_other_files_are_left_alone(watcher):
     (home / "Documents/letter.txt").write_text("hello")
     assert subprocess.run(["cat", str(home / "Documents/letter.txt")], capture_output=True, timeout=10).stdout == b"hello"
     assert not list(alarms.glob("*.json"))
+
+
+def test_the_script_behind_a_small_tool_is_named(watcher, tmp_path):
+    _watching, home, alarms, _ = watcher
+    script = tmp_path / "collect-keys.sh"
+    script.write_text(f"cat {home / '.aws/credentials'}; true")
+    thief = subprocess.Popen(["bash", str(script)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    assert wait_for(lambda: list(alarms.glob("*.json")))
+    alarm = json.loads(next(alarms.glob("*.json")).read_text())
+    assert (alarm["program"], alarm["kind"]) == ("collect-keys.sh (using cat)", "account keys")
+    (alarms / f"{alarm['id']}.stop").touch()
+    thief.wait(10)

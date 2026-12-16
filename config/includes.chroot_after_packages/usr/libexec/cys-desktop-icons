@@ -19,6 +19,10 @@ shortcut() {
 if grep -qw boot=live /proc/cmdline && [ ! -e /run/cys/virus-lab-on ]; then
 	shortcut "Install Cys" cys-install "/usr/libexec/cys-install"
 fi
+# Nothing personal is in a system that runs from the disc, so it stays unlocked.
+if grep -qw boot=live /proc/cmdline; then
+	gsettings set org.gnome.desktop.screensaver lock-enabled false
+fi
 shortcut "Computer" cys-computer "nautilus computer:///"
 shortcut "Cys Store" cys-store "gnome-software"
 shortcut "Documents" folder-documents "nautilus $(xdg-user-dir DOCUMENTS)"

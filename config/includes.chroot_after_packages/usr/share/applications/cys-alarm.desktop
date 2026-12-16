@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Decoy alarm
+Exec=cys-alarm
+Icon=cys-center
+NoDisplay=true
+StartupWMClass=linux.cys.Alarm
