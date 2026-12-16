@@ -1,0 +1,87 @@
+#!/usr/bin/python3
+"""Undo an App: what each added app changed, and one button to take it back."""
+import sys
+import threading
+
+sys.path.insert(0, "/usr/lib/cys")
+from cys import ui, undo  # noqa: E402
+
+
+def build(window, pages):
+    holder = ui.Adw.Bin()
+    pages.add(ui.page("Undo an App", holder))
+
+    def refresh():
+        holder.set_child(ui.text("Looking…", "dim-label"))
+
+        def work():
+            added, boxed = undo.apps(), undo.flatpaks()
+            ui.GLib.idle_add(show, added, boxed)
+        threading.Thread(target=work, daemon=True).start()
+
+    def show(added, boxed):
+        box = ui.column()
+        box.append(ui.text("Undo an App", "title-1"))
+        if not added and not boxed:
+            box.append(ui.text("You have not added any apps yet. When you do, you can see here what they changed, and undo it.", "dim-label"))
+        if boxed:
+            box.append(ui.group("From Flathub", [opener(app["name"], app["size"], lambda app=app: flatpak_page(app)) for app in boxed],
+                                "These run in their own space, so undoing one leaves nothing behind."))
+        if added:
+            box.append(ui.group("From Debian", [opener(", ".join(app["asked"][:4]), f"Added {app['when']:%-d %B %Y, %H:%M}",
+                                                       lambda app=app: package_page(app)) for app in added]))
+        holder.set_child(box)
+
+    def opener(title, subtitle, action):
+        made = ui.row(title, subtitle, end=ui.Gtk.Image(icon_name="go-next-symbolic"))
+        made.set_activatable(True)
+        made.connect("activated", lambda *_: action())
+        return made
+
+    def finish(name):
+        def done(ok, said):
+            pages.pop()
+            refresh()
+            window.say(f"{name} is gone" if ok else (said.strip().splitlines() or ["That did not work"])[-1])
+        return done
+
+    def flatpak_page(app):
+        box = ui.column()
+        box.append(ui.text(app["name"], "title-1"))
+        box.append(ui.group("What it can do", [ui.row(words) for words in undo.abilities(
+            undo.output("flatpak", "info", "--show-permissions", app["id"]))]))
+        box.append(ui.button("Undo This App", lambda: ui.run(
+            ["flatpak", "uninstall", "--noninteractive", "--delete-data", f"--{app['installation']}", app["id"]], finish(app["name"])),
+            "destructive-action"))
+        box.append(ui.text("This removes the app and everything it saved in its own space.", "dim-label"))
+        pages.push(ui.page(app["name"], box))
+
+    def package_page(app):
+        name, box = app["asked"][0], ui.column()
+        box.append(ui.text(", ".join(app["asked"]), "title-1"))
+        packages, problem = undo.plan(app["asked"], app["brought"])
+        rows = []
+        for words, details in undo.changes([*app["asked"], *app["brought"]]):
+            made = ui.Adw.ExpanderRow(title=words)
+            for detail in details[:60]:
+                made.add_row(ui.row(detail))
+            rows.append(made)
+        if app["brought"]:
+            made = ui.Adw.ExpanderRow(title=f"Brought {len(app['brought'])} other packages")
+            for detail in app["brought"][:60]:
+                made.add_row(ui.row(detail))
+            rows.append(made)
+        box.append(ui.group("What it changed", rows or [ui.row("Nothing that affects your safety")]))
+        if problem:
+            box.append(ui.text(problem))
+        else:
+            box.append(ui.button("Undo This App", lambda: ui.run(["pkexec", "/usr/libexec/cys-undo-app", *app["asked"]], finish(name)),
+                                 "destructive-action"))
+            box.append(ui.text(f"This removes {len(packages)} package{'s' if len(packages) > 1 else ''} and their system settings. "
+                               "Files and settings in your own folders stay.", "dim-label"))
+        pages.push(ui.page(name, box))
+    refresh()
+
+
+if __name__ == "__main__":
+    sys.exit(ui.window("linux.cys.Undo", "Undo an App", build))

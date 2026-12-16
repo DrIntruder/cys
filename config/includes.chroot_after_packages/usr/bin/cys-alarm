@@ -1,0 +1,79 @@
+#!/usr/bin/python3
+"""The window that opens when a program touches a decoy, or after the panic key."""
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/cys")
+from cys import ui  # noqa: E402
+
+ALARMS = Path("/run/cys/alarms")
+
+
+def waiting():
+    """Alarms nobody has answered yet, oldest first."""
+    found = []
+    for path in sorted(ALARMS.glob("*.json")):
+        try:
+            found.append(json.loads(path.read_text()))
+        except (OSError, ValueError):
+            continue
+    return found
+
+
+def alarm_page(window, pages):
+    alarms = waiting()
+    if not alarms:
+        window.close()
+        return
+    alarm = alarms[0]
+    box = ui.column()
+    box.append(ui.Gtk.Image(icon_name="dialog-warning-symbolic", pixel_size=80, css_classes=["error"]))
+    box.append(ui.text("Cys stopped a program", "title-1"))
+    box.append(ui.text(f"{alarm['program']} tried to open {alarm['kind']}. They are fakes that Cys put there as a trap, so no honest "
+                       "program needs them. It got nothing, and it is frozen: it cannot read, change or send anything."))
+    box.append(ui.text("Cys is keeping all earlier versions of your files.", "dim-label"))
+    box.append(ui.group(rows=[ui.row("Program", alarm["path"] or alarm["program"]), ui.row("Started as", alarm["command"]),
+                              ui.row("Fake file", alarm["file"])]))
+
+    def stopped(ok, _said):
+        if not ok:
+            window.say("That did not work. The program is still frozen.")
+            return
+        done = ui.column()
+        done.append(ui.Gtk.Image(icon_name="emblem-ok-symbolic", pixel_size=80, css_classes=["success"]))
+        done.append(ui.text("The program is closed", "title-1"))
+        done.append(ui.text("It may still be on this computer and start again. If you do not know where it came from, follow the steps "
+                            "for a hacked computer. If files look wrong, File Time Machine can bring back earlier versions."))
+        done.append(ui.button("I Think I've Been Hacked", lambda: ui.run(["cys-center", "--hacked"]), "destructive-action"))
+        done.append(ui.button("Open File Time Machine", lambda: ui.open_app("cys-time-machine.desktop")))
+        done.append(ui.button("Close", window.close))
+        pages.replace([ui.page("Closed", done)])
+
+    def go_on(ok, _said):
+        if ok:
+            alarm_page(window, pages) if len(waiting()) > 1 else window.close()
+    box.append(ui.button("Close This Program", lambda: ui.run(["pkexec", "/usr/libexec/cys-alarm-stop", alarm["id"]], stopped),
+                         "destructive-action"))
+    box.append(ui.button("It Was Me, Let It Continue…",
+                         lambda: ui.run(["pkexec", "/usr/libexec/cys-alarm-continue", alarm["id"]], go_on)))
+    pages.replace([ui.page("Decoy alarm", box)])
+
+
+def panic_page(window, pages):
+    box = ui.column()
+    box.append(ui.Gtk.Image(icon_name="system-lock-screen-symbolic", pixel_size=80))
+    box.append(ui.text("You pressed the panic key", "title-1"))
+    box.append(ui.text("Cys locked the screen, went offline, refused new USB drives while locked, and kept a copy of your files as they were."))
+    box.append(ui.button("Turn the Internet Back On", lambda: ui.run(["nmcli", "networking", "on"], lambda ok, _: window.close() if ok else
+                         window.say("That did not work. Try the network settings.")), "suggested-action"))
+    box.append(ui.button("Stay Offline", window.close))
+    box.append(ui.button("I Think I've Been Hacked", lambda: ui.run(["cys-center", "--hacked"]), "destructive-action"))
+    pages.add(ui.page("Panic key", box))
+
+
+if __name__ == "__main__":
+    if "--panic" in sys.argv:
+        sys.exit(ui.window("linux.cys.Panic", "Panic key", panic_page, 560, 560))
+    if waiting():
+        sys.exit(ui.window("linux.cys.Alarm", "Decoy alarm", alarm_page, 600, 680))

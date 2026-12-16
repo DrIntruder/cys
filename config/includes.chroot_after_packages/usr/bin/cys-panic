@@ -1,0 +1,10 @@
+#!/bin/sh
+# The panic key, Ctrl+Alt+P: offline, files kept, screen locked. Each step runs
+# even if the one before it fails. New USB drives are refused while locked.
+nmcli networking off
+gdbus call --session --dest org.gnome.ScreenSaver --object-path /org/gnome/ScreenSaver \
+	--method org.gnome.ScreenSaver.Lock > /dev/null &
+pkexec /usr/libexec/cys-panic-snapshot &
+wait
+# Waits behind the lock screen.
+exec cys-alarm --panic

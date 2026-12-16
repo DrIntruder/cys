@@ -1,0 +1,24 @@
+#!/usr/bin/python3
+"""Removes an app that a person added, with its settings. pkexec runs this as root.
+
+It only accepts the packages of one entry in apt's log, so it cannot be used to
+remove parts of Cys.
+"""
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, "/usr/lib/cys")
+from cys import undo  # noqa: E402
+
+wanted = sys.argv[1:]
+if not wanted or not all(undo.NAME.match(name) for name in wanted):
+    sys.exit("cys-undo-app: give the names of packages")
+entry = next((app for app in undo.apps() if set(wanted) == set(app["asked"])), None)
+if entry is None:
+    sys.exit("That app was not added by a person, or is already gone.")
+packages, problem = undo.plan(entry["asked"], entry["brought"])
+if problem:
+    sys.exit(problem)
+place = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "DEBIAN_FRONTEND": "noninteractive", "LC_ALL": "C.UTF-8"}
+sys.exit(subprocess.run(["apt-get", "-y", "-q", "purge", *packages], env=place, cwd="/").returncode)
