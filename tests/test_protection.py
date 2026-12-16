@@ -48,7 +48,7 @@ def test_files_that_cannot_run_say_why(tmp_path):
     for name, content, words in [
             ("a.exe", b"MZ" + bytes(62), "Windows"),
             ("a.bin", b"\x7fELF\x02\x01" + bytes(12) + b"\x28\x00" + bytes(44), "32-bit ARM"),
-            ("a.pdf", b"%PDF-1.7", "Open other files yourself")]:
+            ("a.zip", b"PK\x03\x04", "does not know this kind")]:
         (tmp_path / name).write_bytes(content)
         with pytest.raises(lab.CannotRun, match=words):
             lab.command_for(tmp_path / name)

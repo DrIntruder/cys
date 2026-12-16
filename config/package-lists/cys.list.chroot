@@ -43,9 +43,55 @@ pkexec
 python3
 python3-gi
 strace
-sudo
 ufw
+usbguard
 unattended-upgrades
+
+# Passwords, safer browsing, backups and earlier versions of files
+btrfs-progs
+deja-dup
+keepassxc-full
+python3-nautilus
+webext-keepassxc-browser
+webext-ublock-origin-firefox
+
+# The installer, and what an installed Cys needs to start
+calamares
+cryptsetup
+cryptsetup-initramfs
+dosfstools
+efibootmgr
+gdisk
+parted
+rsync
+shim-signed
+squashfs-tools
+systemd-zram-generator
+#if ARCHITECTURES amd64
+grub-efi-amd64
+grub-efi-amd64-signed
+#endif
+#if ARCHITECTURES arm64
+grub-efi-arm64
+grub-efi-arm64-signed
+#endif
+
+# Wi-Fi, graphics, sound and processor fixes for real computers. These are not
+# free software, but most laptops need them to work or to be safe.
+#if ARCHITECTURES amd64
+amd64-microcode
+firmware-amd-graphics
+firmware-atheros
+firmware-brcm80211
+firmware-intel-graphics
+firmware-intel-misc
+firmware-iwlwifi
+firmware-mediatek
+firmware-misc-nonfree
+firmware-realtek
+firmware-sof-signed
+intel-microcode
+#endif
 
 # Fits the screen to the window in VMware. Does nothing elsewhere.
 open-vm-tools-desktop

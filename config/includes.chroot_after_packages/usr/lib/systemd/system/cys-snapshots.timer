@@ -1,0 +1,11 @@
+[Unit]
+Description=Keep earlier versions of personal files every hour
+ConditionKernelCommandLine=!boot=live
+
+[Timer]
+OnCalendar=hourly
+OnBootSec=3min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

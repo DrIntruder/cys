@@ -90,8 +90,11 @@ export default class CysDesktop extends Extension {
 
         const place = () => {
             const monitor = Main.layoutManager.primaryMonitor;
-            if (monitor)
-                box.set_position(monitor.x + monitor.width - box.width - 36, monitor.y + 30);
+            if (!monitor)
+                return;
+            // On small screens it would sit under messages and icons.
+            box.visible = monitor.width >= 1100;
+            box.set_position(monitor.x + monitor.width - box.width - 36, monitor.y + 30);
         };
         this._connect(box, 'notify::width', place);
         this._connect(Main.layoutManager, 'monitors-changed', place);

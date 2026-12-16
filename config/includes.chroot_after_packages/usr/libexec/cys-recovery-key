@@ -1,0 +1,45 @@
+#!/usr/bin/python3
+"""Adds a recovery key to the encrypted disk. Runs as root.
+
+Reads the disk passphrase from standard input and prints the new key. Both stay
+out of the command line, where other programs could see them.
+"""
+import os
+import secrets
+import subprocess
+import sys
+
+
+def system_disk():
+    """The encrypted partition that holds the running system."""
+    source = subprocess.run(["findmnt", "-no", "SOURCE", "/"], capture_output=True, text=True, check=True).stdout
+    chain = subprocess.run(["lsblk", "-nsro", "PATH,FSTYPE", source.strip().split("[")[0]],
+                           capture_output=True, text=True, check=True).stdout
+    for line in chain.splitlines():
+        path, _, kind = line.partition(" ")
+        if kind == "crypto_LUKS":
+            return path
+    sys.exit("This disk is not encrypted.")
+
+
+def new_key():
+    """48 digits in groups of 6: about 159 bits, and easy to copy from paper."""
+    return "-".join(f"{secrets.randbelow(10 ** 6):06d}" for _ in range(8))
+
+
+def main():
+    disk, passphrase, key = system_disk(), sys.stdin.readline().rstrip("\n"), new_key()
+    check = subprocess.run(["cryptsetup", "open", "--test-passphrase", "--key-file=-", disk],
+                           input=passphrase.encode(), capture_output=True)
+    if check.returncode:
+        sys.exit("wrong-passphrase")
+    read, write = os.pipe()
+    with open(write, "wb") as pipe:
+        pipe.write(key.encode())
+    subprocess.run(["cryptsetup", "luksAddKey", "--batch-mode", "--key-file=-", disk, f"/dev/fd/{read}"],
+                   input=passphrase.encode(), pass_fds=[read], capture_output=True, check=True)
+    print(key)
+
+
+if __name__ == "__main__":
+    main()

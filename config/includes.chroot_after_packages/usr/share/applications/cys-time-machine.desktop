@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=File Time Machine
+Comment=Bring back an earlier version of a file or folder
+Exec=cys-time-machine %f
+Icon=cys-time-machine
+Categories=System;Utility;
+Keywords=restore;backup;undo;deleted;version;snapshot;
+StartupWMClass=linux.cys.TimeMachine

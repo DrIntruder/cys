@@ -24,7 +24,7 @@ def report_only(path, seconds):
     return 0
 
 
-def show_window():
+def show_window(path=None):
     import gi
     gi.require_version("Gtk", "4.0")
     gi.require_version("Adw", "1")
@@ -92,7 +92,8 @@ def show_window():
             self.last = Path(path)
             spinner = Adw.Spinner(width_request=48, height_request=48)
             self.content.set_child(status_page(
-                None, f"Running {self.last.name}", "Watching what it does for up to one minute.",
+                None, f"Running {self.last.name}", "Watching what it does for up to one minute. If it opens a window, use it as you normally would."
+                " Close it to see the report.",
                 spinner, button("Stop Now", self.stop)))
             threading.Thread(target=self.work, args=(self.last,), daemon=True).start()
 
@@ -148,16 +149,23 @@ def show_window():
             Gio.Subprocess.new(["systemctl", "reboot"], Gio.SubprocessFlags.NONE)
 
     app = Adw.Application(application_id="linux.cys.VirusLab")
-    app.connect("activate", lambda app: (app.get_active_window() or Window(app)).present())
+
+    def activate(app):
+        window = app.get_active_window() or Window(app)
+        window.present()
+        if path and lab.ON.exists():
+            window.start(path)
+    app.connect("activate", activate)
     return app.run([])
 
 
 def main():
     parser = argparse.ArgumentParser(description="Run a suspicious file in the Virus Lab and see what it does.")
+    parser.add_argument("file", nargs="?", help="a file to test straight away")
     parser.add_argument("--report", metavar="FILE", help="run a file and print the report instead of opening a window")
     parser.add_argument("--seconds", type=int, default=60, help="how long the file may run")
     options = parser.parse_args()
-    return report_only(options.report, options.seconds) if options.report else show_window()
+    return report_only(options.report, options.seconds) if options.report else show_window(options.file)
 
 
 if __name__ == "__main__":

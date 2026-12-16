@@ -1,0 +1,3 @@
+// Keep a point to go back to before software changes. A problem here must not
+// stop a security update, so failures are ignored.
+DPkg::Pre-Invoke { "if [ -x /usr/libexec/cys-snapshots ] && [ -d /.snapshots/system ]; then /usr/libexec/cys-snapshots before-update || true; fi"; };

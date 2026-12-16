@@ -1,9 +1,11 @@
 """Find out whether the Cys protections are on. Anything unclear is "unknown", never "ok"."""
+import re
 import subprocess
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
-from . import lab
+from . import lab, snapshots
 
 OK, PROBLEM, UNKNOWN, LATER = "ok", "problem", "unknown", "later"
 
@@ -14,6 +16,7 @@ class Check:
     state: str
     text: str
     fix: str = ""  # an action for cys-fix
+    open: str = ""  # an app that helps
 
 
 def output(*command):
@@ -91,8 +94,54 @@ def encryption():
     return Check("Disk encryption", PROBLEM, "Anyone who takes this computer could read your files")
 
 
+def usb_lock():
+    """GNOME asks USBGuard to refuse new USB devices while the screen is locked."""
+    wanted = output("gsettings", "get", "org.gnome.desktop.privacy", "usb-protection")
+    service = output("systemctl", "show", "-P", "ActiveState", "usbguard")
+    if wanted is None or service is None:
+        return Check("USB lock", UNKNOWN, "Cys could not check the USB lock")
+    if wanted == "true" and service == "active":
+        return Check("USB lock", OK, "New USB devices are refused while the screen is locked")
+    return Check("USB lock", PROBLEM, "The USB lock is off", "usb-lock")
+
+
+def site_blocking_is_on():
+    return Path("/etc/NetworkManager/conf.d/cys-site-blocking.conf").exists()
+
+
+def time_machine():
+    if is_live():
+        return Check("File Time Machine", LATER, "Starts once Cys is installed")
+    if not snapshots.HOME.is_dir():
+        return Check("File Time Machine", UNKNOWN, "This disk was not set up by the Cys installer")
+    if output("systemctl", "show", "-P", "ActiveState", "cys-snapshots.timer") != "active":
+        return Check("File Time Machine", PROBLEM, "Earlier versions are not being kept", "time-machine")
+    kept = snapshots.names(snapshots.HOME)
+    if not kept:
+        return Check("File Time Machine", OK, "The first version is kept within an hour")
+    hours = (datetime.now() - snapshots.when(kept[0])).total_seconds() / 3600
+    # The timer runs when the computer is on, so a gap after it was off is normal for a while.
+    if hours > 48:
+        return Check("File Time Machine", PROBLEM, "No new version has been kept for two days", "time-machine")
+    return Check("File Time Machine", OK, f"{len(kept)} earlier versions of your files are kept")
+
+
+def backup():
+    if is_live():
+        return Check("Backup", LATER, "Set up once Cys is installed")
+    last = output("gsettings", "get", "org.gnome.DejaDup", "last-backup")
+    if last is None:
+        return Check("Backup", UNKNOWN, "Cys could not check your backups")
+    made = re.search(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d", last)
+    if not made:
+        return Check("Backup", PROBLEM, "Your files are only on this disk. Back up to a USB drive", open="org.gnome.DejaDup.desktop")
+    days = (datetime.now(timezone.utc) - datetime.fromisoformat(made.group() + "+00:00")).days
+    text = "today" if days < 1 else "yesterday" if days == 1 else f"{days} days ago"
+    return Check("Backup", OK if days <= 14 else PROBLEM, f"Last backup {text}", open="" if days <= 14 else "org.gnome.DejaDup.desktop")
+
+
 def all_checks():
-    return [firewall(), app_limits(), updates(), secure_boot(), encryption()]
+    return [firewall(), app_limits(), updates(), secure_boot(), encryption(), usb_lock(), time_machine(), backup()]
 
 
 def lab_is_on():

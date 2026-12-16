@@ -1,0 +1,28 @@
+---
+componentName: cys
+welcomeStyleCalamares: false
+welcomeExpandingLogo: false
+windowExpanding: normal
+windowSize: 900px,600px
+windowPlacement: center
+sidebar: widget
+navigation: widget
+strings:
+  productName: "CYS Linux"
+  shortProductName: "Cys"
+  version: "1 (alpha)"
+  shortVersion: "1"
+  versionedName: "CYS Linux 1 (alpha)"
+  shortVersionedName: "Cys 1"
+  bootloaderEntryName: "CYS Linux"
+images:
+  productIcon: "logo.png"
+  productLogo: "logo.png"
+  productWelcome: "welcome.png"
+style:
+  SidebarBackground: "#0b0d20"
+  SidebarText: "#c9c9e6"
+  SidebarTextCurrent: "#ffffff"
+  SidebarBackgroundCurrent: "#6a2bf0"
+slideshow: "show.qml"
+slideshowAPI: 2
