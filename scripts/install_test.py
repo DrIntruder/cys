@@ -24,6 +24,7 @@ DESKTOP = AS_USER + f"DISPLAY=:0 WAYLAND_DISPLAY=wayland-0 USER={USER} HOME=/hom
 CYS = "python3 -c 'import sys; sys.path.insert(0, \"/usr/lib/cys\"); from cys import snapshots, status; {}'"
 NOTE = f"/home/{USER}/Documents/note.txt"
 
+MENU_COLOUR = (7, 10, 32)  # the background of the Cys start-up menu
 SECURE_BOOT = [("Secure Boot is on", "mokutil --sb-state | grep enabled")]
 INSTALLED = [
     ("the person is signed in", f"pgrep -u {USER} -x gnome-shell"),
@@ -223,12 +224,8 @@ def check_installed(architecture, work, disk, variables, output, timeout):
             print("Going back after a bad update:", flush=True)
             shell.run("touch /etc/this-is-the-broken-one; mv /usr/lib/systemd/systemd /usr/lib/systemd/gone; sync", 60)
             machine.command_qmp("system_reset")
-            pause(4)
-            for _ in range(40 * slow):  # hold the menu before it starts by itself
-                machine.press("up")
-                time.sleep(.2)
-                if machine.screenshot().getcolors(60) is None:
-                    break
+            if not hold_menu(machine, timeout):
+                return problems + ["the start-up menu did not appear"]
             pause(.5)
             machine.press("home")
             pause(.5)
@@ -247,6 +244,19 @@ def check_installed(architecture, work, disk, variables, output, timeout):
         finally:
             machine.screenshot().save(output / "installed-last.png")
     return problems
+
+
+def hold_menu(machine, timeout):
+    """Press a key until the start-up menu is on the screen, which stops its countdown."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        machine.press("up")
+        time.sleep(.2)
+        screen = machine.screenshot()
+        corner = screen.getpixel((20, screen.height - 20))
+        if all(abs(value - wanted) < 6 for value, wanted in zip(corner, MENU_COLOUR)):
+            return True
+    return False
 
 
 def check_usb_lock(machine, shell, problems):
