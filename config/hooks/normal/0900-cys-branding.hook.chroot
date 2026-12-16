@@ -56,6 +56,11 @@ with open("/etc/flatpak/remotes.d/flathub.flatpakrepo", "wb") as file:
     file.write(data)
 PYTHON
 
+# The sign-in screen shows Debian's logo until told otherwise.
+greeter=/etc/gdm3/greeter.dconf-defaults
+sed -i "s|^#* *logo=.*|logo='/usr/share/plymouth/themes/cys/watermark.png'|" "$greeter"
+grep -q "^logo='/usr/share/plymouth/themes/cys/" "$greeter"
+
 # 09_cys writes the start-up menu, so the stock list would only repeat it.
 dpkg-statoverride --list /etc/grub.d/10_linux > /dev/null ||
 	dpkg-statoverride --update --add root root 0644 /etc/grub.d/10_linux

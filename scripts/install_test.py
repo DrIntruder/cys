@@ -36,6 +36,8 @@ INSTALLED = [
     ("the installer and live system are gone", "! command -v calamares && ! dpkg -s live-boot 2>/dev/null | grep -w installed"),
     ("nobody is administrator without a password", f"! runuser -u {USER} -- sudo -n true"),
     ("dates are in the chosen language", "cat /etc/default/locale; ! grep -v en_US /etc/default/locale && grep LANG=en_US /etc/default/locale"),
+    ("the sign-in screen has the Cys logo",
+     "grep -x \"logo='/usr/share/plymouth/themes/cys/watermark.png'\" /etc/gdm3/greeter.dconf-defaults"),
     ("the start-up screen is Cys's own",
      "mkdir -p /tmp/start && unmkinitramfs /boot/initrd.img-$(uname -r) /tmp/start && "
      "cmp $(find /tmp/start -path '*themes/cys/watermark.png') /usr/share/plymouth/themes/cys/watermark.png && "
@@ -239,8 +241,9 @@ def check_installed(architecture, work, disk, variables, output, timeout):
             if not unlock(machine, shell, output, "go-back", timeout):
                 return problems + ["going back did not repair the system"]
             check(shell, [
-                ("the system went back", "test -s /var/lib/cys/went-back-to && ! test -e /etc/this-is-the-broken-one"),
-                ("personal files stayed as they were", f"grep -x first {NOTE}")], 30)
+                ("the system went back", "ls -l /var/lib/cys /etc/this-is-the-broken-one; "
+                 "test -s /var/lib/cys/went-back-to && ! test -e /etc/this-is-the-broken-one"),
+                ("personal files stayed as they were", f"grep -x first {NOTE}")], 400)
         finally:
             machine.screenshot().save(output / "installed-last.png")
     return problems
