@@ -229,7 +229,9 @@ def run(path, seconds=60, on_start=None):
         began = time.time()
         if on_start:
             on_start(process)
-        status = process.wait()
+        process.wait()
+        # The exit status differs with how hard it was to close, so go by the clock.
+        time_up = time.time() - began >= seconds
         subprocess.run(["sudo", "-n", "chmod", "a+r", str(trace)], check=False)
         lines = trace.read_text(errors="replace").splitlines() if trace.exists() else []
         lookups = LOOKUPS.read_text().splitlines()[lookups_before:] if LOOKUPS.exists() else []
@@ -247,7 +249,7 @@ def run(path, seconds=60, on_start=None):
 
     def found(*kinds):
         return [value for _, kind, value in actions if kind in kinds]
-    report = Report(path.name, stopped=status in (124, 137), steps=replay.steps(actions, began))
+    report = Report(path.name, stopped=time_up, steps=replay.steps(actions, began))
     report.secrets, report.startup, report.deleted = found("secrets"), found("startup"), found("deleted")
     report.changed, report.programs, report.contacts = found("changed", "startup"), found("programs"), found("contacts")
     if command[0] == package.TESTER:
