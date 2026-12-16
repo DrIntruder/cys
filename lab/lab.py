@@ -1,24 +1,19 @@
-import base64, io, shutil, sys, tempfile, time
+import sys, tempfile, time
 from pathlib import Path
 sys.path.insert(0, "scripts")
 import boot_test as b
 iso = Path(sys.argv[1]); P = b.PLATFORMS["amd64"]
-def show(machine, name):
-    data = io.BytesIO(); machine.screenshot().save(data, "JPEG", quality=75); text = base64.b64encode(data.getvalue()).decode()
-    for i in range(0, len(text), 4000): print(f"IMG|{name}|{text[i:i+4000]}", flush=True)
-class Small(b.Machine):
-    """Two processors, like the VirtualBox settings."""
-    def __init__(self, *a):
-        super().__init__(*a); self.command[self.command.index("-smp") + 1] = "2"
-plat = {**P, "qemu": ["qemu-system-x86_64", "-machine", "q35", "-vga", "vmware"]}
-for label, extra in (("normal", "quiet splash"), ("safe", "nomodeset nosplash")):
-  with tempfile.TemporaryDirectory() as work:
+with tempfile.TemporaryDirectory() as work:
     kernel, initrd = b.extract_kernel(iso, Path(work) / "live"); serial = Path(work) / "s"
-    with Small(plat, [*b.disc(iso), "-kernel", str(kernel), "-initrd", str(initrd), "-append",
-        f"boot=live components {extra} username=harry user-fullname=harry hostname=cys systemd.debug_shell=ttyS0",
+    with b.Machine(P, [*b.disc(iso), "-kernel", str(kernel), "-initrd", str(initrd), "-append",
+        "boot=live components username=harry hostname=cys systemd.debug_shell=ttyS0 systemd.unit=multi-user.target",
         "-serial", f"unix:{serial},server=on,wait=off"], work) as m:
-        t = time.time(); sh = b.SerialShell(m.connect(serial)); print("=====", label, sh.wait_ready(200), round(time.time() - t))
-        print(b.run_checks(sh, b.CHECKS[:1], 120, 2), round(time.time() - t))
-        time.sleep(40); show(m, label + "-40s"); time.sleep(60); show(m, label + "-100s")
-        print(sh.run("uptime; free -m; ls -l /dev/dri; dmesg | grep -iE 'vmwgfx|drm' | tail -12; top -bn1 | head -14 | tail -9; loginctl list-sessions --no-legend")[1])
-        print(sh.run("journalctl -b --no-pager | grep -iE 'gnome-shell|mutter|gdm|vmwgfx' | grep -iE 'fail|error|crash|cannot|unable|killed|warn|timed' | cut -c1-260 | tail -30")[1])
+        sh = b.SerialShell(m.connect(serial)); print("ready", sh.wait_ready(200)); time.sleep(8)
+        sh.run("export DEBIAN_FRONTEND=noninteractive; apt-get update -qq")
+        print(sh.run("apt-get install -y -qq --no-install-recommends calamares calamares-settings-debian 2>&1 | tail -3", 400)[1])
+        print(sh.run("apt-cache policy calamares timeshift snapper usbguard usbguard-notifier keepassxc-full keepassxc webext-ublock-origin-firefox deja-dup firmware-iwlwifi firmware-realtek firmware-atheros firmware-linux-nonfree firmware-misc-nonfree isenkram grub-btrfs btrfs-progs cryptsetup-initramfs shim-signed grub-efi-amd64-signed squashfs-tools libarchive-tools | grep -E '^[a-z]|Candidate'")[1])
+        print(sh.run("dpkg -L calamares-settings-debian | grep -vE '\\.(qm|png|svg)$'; ls /etc/calamares /etc/calamares/modules /usr/share/calamares/modules /usr/lib/*/calamares/modules 2>&1")[1])
+        print(sh.run("for f in /etc/calamares/settings.conf /etc/calamares/modules/*.conf; do echo \"=== $f\"; grep -vE '^ *#|^$' $f; done")[1])
+        print("SCRIPTS", sh.run("for f in /usr/sbin/*bootloader-config /usr/sbin/*sources* /usr/lib/calamares/modules/*/*.sh /usr/lib/*/calamares/modules/{bootloader-config,sources-media,sources-final,automirror,dpkg-unsafe-io}*/*; do [ -f $f ] && echo \"=== $f\" && cat $f; done")[1])
+        print("PARTCONF", sh.run("cat /usr/share/calamares/modules/partition.conf", 30)[1])
+        print("MOUNT", sh.run("grep -vE '^ *#|^$' /usr/share/calamares/modules/mount.conf /usr/share/calamares/modules/luksbootkeyfile.conf /usr/share/calamares/modules/fstab.conf /usr/share/calamares/modules/initramfscfg.conf 2>/dev/null")[1])
