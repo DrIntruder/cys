@@ -175,6 +175,7 @@ def install(architecture, iso, work, disk, variables, output, timeout):
 
 def unlock(machine, shell, output, name, timeout):
     """Type the disk passphrase until the system carries on."""
+    shell.prompt_seen = False  # the system has just started again
     deadline = time.monotonic() + timeout
     pause(15)
     machine.screenshot().save(output / f"{name}-passphrase.png")
