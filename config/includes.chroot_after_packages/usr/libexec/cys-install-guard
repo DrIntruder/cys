@@ -150,6 +150,7 @@ def main(python, arguments):
                     break
                 answer += part
     except OSError:
+        sys.stdout.flush()
         print("Cancelled, because there is nobody to ask. Set CYS_INSTALL_GUARD=off to skip this check.", file=sys.stderr)
         return 1
     if answer.strip() == b"INSTALL":

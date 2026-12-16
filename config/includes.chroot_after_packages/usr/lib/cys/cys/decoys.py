@@ -39,7 +39,7 @@ def plant(home):
         folder = name.split("/")[0]
         if folder in FOLDERS:
             path.parent.mkdir(mode=FOLDERS[folder], exist_ok=True)
-        if not path.parent.is_dir():
+        if not path.parent.is_dir() or os.path.lexists(path):
             continue
         try:
             with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:

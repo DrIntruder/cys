@@ -55,3 +55,28 @@ def test_restore_keeps_the_present_file(tmp_path):
     present.unlink()
     assert snapshots.restore(tmp_path / "old", present) is None
     assert present.read_text() == "before"
+
+
+def test_an_alarm_stops_tidying(tmp_path, monkeypatch):
+    home, hold = tmp_path / "home", tmp_path / "hold"
+    home.mkdir()
+    now = datetime.now()
+    good = (now - timedelta(minutes=20)).strftime(snapshots.STAMP)
+    (home / good).mkdir()
+    done = []
+
+    def btrfs(*arguments):
+        done.append(arguments[1])
+        if arguments[1] == "snapshot":
+            arguments[-1].mkdir()
+        else:
+            arguments[-1].rmdir()
+    monkeypatch.setattr(snapshots, "HOME", home)
+    monkeypatch.setattr(snapshots, "HOLD", hold)
+    monkeypatch.setattr(snapshots, "btrfs", btrfs)
+    assert snapshots.protect(now)
+    snapshots.keep_home(now + timedelta(minutes=2))
+    assert (home / good).is_dir() and "delete" not in done
+    snapshots.release()
+    snapshots.keep_home(now + timedelta(minutes=3))
+    assert "delete" in done

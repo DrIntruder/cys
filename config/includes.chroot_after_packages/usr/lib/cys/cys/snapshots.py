@@ -10,6 +10,8 @@ from pathlib import Path
 
 ROOT = Path("/.snapshots")
 HOME, SYSTEM = ROOT / "home", ROOT / "system"
+HOLD = ROOT / "keep-everything"  # while this exists, no earlier version is tidied away
+HOLD_FOR = timedelta(days=30)
 STAMP = "%Y-%m-%d_%H%M%S"
 KEEP_SYSTEM = 5
 REUSE = timedelta(minutes=30)  # one update can run the package tools many times
@@ -71,8 +73,34 @@ def take(source, folder, now):
 def keep_home(now=None):
     now = now or datetime.now()
     take("/home", HOME, now)
+    if on_hold(now):
+        return
     for name in to_delete(names(HOME), now):
         btrfs("subvolume", "delete", HOME / name)
+
+
+def on_hold(now):
+    """After an alarm the newest version may hold damaged files, so the good ones before it must stay."""
+    try:
+        return now - datetime.fromtimestamp(HOLD.stat().st_mtime) < HOLD_FOR
+    except OSError:
+        return False
+
+
+def protect(now=None):
+    """Keep every earlier version from now on, and one of this moment. Returns False if there is nothing to protect."""
+    now = now or datetime.now()
+    if not HOME.is_dir():
+        return False
+    HOLD.touch()
+    newest = names(HOME)
+    if not newest or now - when(newest[0]) > timedelta(minutes=1):
+        take("/home", HOME, now)
+    return True
+
+
+def release():
+    HOLD.unlink(missing_ok=True)
 
 
 def before_update(now=None):
