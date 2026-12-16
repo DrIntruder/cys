@@ -101,3 +101,39 @@ jobs:
           name: boot-test-${{ matrix.architecture }}
           path: boot-test
           retention-days: 14
+
+  install:
+    name: Install it and check the result (${{ matrix.architecture }})
+    needs: [check, build]
+    if: ${{ !cancelled() && needs.check.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { architecture: amd64, runner: ubuntu-24.04, packages: qemu-system-x86 ovmf, slow: 1 }
+          - { architecture: arm64, runner: ubuntu-24.04-arm, packages: qemu-system-arm qemu-efi-aarch64 ipxe-qemu, slow: 8 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: cys-iso-${{ matrix.architecture }}
+          path: out
+      - name: Allow fast virtual machines
+        if: matrix.architecture == 'amd64'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ${{ matrix.packages }} qemu-utils xorriso python3-pil
+      - run: python3 scripts/install_test.py out/*.iso --architecture ${{ matrix.architecture }} --slow ${{ matrix.slow }}
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: install-test-${{ matrix.architecture }}
+          path: install-test
+          retention-days: 14

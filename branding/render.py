@@ -34,7 +34,7 @@ png((BRANDING / "avatar.svg").read_text(), SHARE / "cys/avatar.png", 256, 256)
 png((BRANDING / "wordmark.svg").read_text(), SHARE / "plymouth/themes/cys/watermark.png", 224, 64)
 (BRANDING / "splash.svg").write_text(splash(640, 480, 230) + "\n")
 png(splash(640, 480, 230), BRANDING / "splash.png", 640, 480)
-png(splash(1280, 800, 380), SHARE / "cys/boot-menu.png", 1280, 800)
+png(splash(1280, 800, 380), SHARE / "cys/boot-theme/background.png", 1280, 800)
 installer = ROOT / "config/includes.chroot_after_packages/etc/calamares/branding/cys"
 png((BRANDING / "mark.svg").read_text(), installer / "logo.png", 256, 256)
 png((BRANDING / "wordmark.svg").read_text(), installer / "welcome.png", 520, 149)

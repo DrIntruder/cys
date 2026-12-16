@@ -3,9 +3,10 @@
 set -eu
 export DEBIAN_FRONTEND=noninteractive PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
-# Open the encrypted disk early in start-up, and let SSDs reclaim deleted space.
+# Open the encrypted disk early in start-up, ask again after a typing mistake,
+# and let SSDs reclaim deleted space.
 if grep -q '^luks-' /etc/crypttab; then
-	sed -i -E 's/^(luks-[^[:space:]]+)[[:space:]]+([^[:space:]]+).*/\1 \2 none luks,initramfs,discard/' /etc/crypttab
+	sed -i -E 's/^(luks-[^[:space:]]+)[[:space:]]+([^[:space:]]+).*/\1 \2 none luks,initramfs,discard,tries=0/' /etc/crypttab
 fi
 
 # The installer picks a date format from the place on the map, which for
@@ -21,8 +22,8 @@ rm -f /usr/share/applications/cys-install.desktop
 chmod 0755 /.snapshots
 /usr/libexec/cys-snapshots setup
 
-mkdir -p /boot/grub
-cp /usr/share/cys/boot-menu.png /boot/grub/cys.png
+mkdir -p /boot/grub/themes/cys
+cp /usr/share/cys/boot-theme/* /boot/grub/themes/cys/
 update-initramfs -u -k all
 
 # The signed GRUB only looks for its settings in EFI/debian. The second copy is

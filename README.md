@@ -3,8 +3,24 @@
 A Linux system that protects an ordinary person's computer from the moment it is installed, with nothing to configure.
 It is based on Debian 13 and uses the GNOME desktop.
 
-**Status: alpha, live system only.** The firewall, scam guard and Cys Center work. Cys cannot be installed yet, so disk
-encryption, automatic updates and AppArmor are not active. Do not rely on it to protect anything.
+**Status: alpha.** Cys runs from its ISO and can be installed on a whole disk. Every build is installed and started in a
+virtual machine, but it has had little use on real computers. Keep a copy of anything important somewhere else.
+
+## What protects you
+
+| Protection | What it does |
+| --- | --- |
+| Disk encryption | Nobody can read a lost or stolen computer's disk without the passphrase |
+| Update rollback | Choose **Go back to before an update** in the start-up menu if an update breaks something |
+| File Time Machine | Brings back earlier versions of your files |
+| Scam guard | Asks before a pasted terminal command that looks like a common scam |
+| USB lock | Refuses new USB drives while the screen is locked. Keyboards and mice still work |
+| Site blocking | Looks up websites through Quad9, which refuses known malicious ones |
+| Firewall, AppArmor and automatic security updates | On from the start |
+| Password manager and ad blocker | KeePassXC and uBlock Origin, already set up in Firefox |
+| Virus Lab | Runs a suspicious file in a throwaway virtual machine and reports what it did |
+
+Open **Cys Center** to see whether each one is working.
 
 ## Build it on GitHub
 
@@ -18,8 +34,8 @@ encryption, automatic updates and AppArmor are not active. Do not rely on it to 
 | Windows or Linux PC, or an older Intel Mac | **cys-iso-amd64** |
 | Mac with an Apple chip (M1 or later) | **cys-iso-arm64** |
 
-The run also starts each ISO in a virtual machine and checks that the desktop appears. The **boot-test** downloads hold
-the screenshots, and the **build-log** downloads hold the full logs if something fails.
+The run also starts each ISO in a virtual machine, installs it, and checks the result. The **boot-test** and
+**install-test** downloads hold the screenshots, and the **build-log** downloads hold the full logs if something fails.
 
 ## Try it on a PC with VirtualBox
 
@@ -32,7 +48,7 @@ Unzip `cys-iso-amd64`, then create a virtual machine:
 | Memory | 4096 MB |
 | Processors | 2 |
 | Enable EFI | On |
-| Hard disk | None needed |
+| Hard disk | None to try it, 40 GB to install it |
 | Display | 128 MB of video memory, VMSVGA, 3D acceleration on |
 
 ## Try it on an Apple chip Mac with VMware Fusion
@@ -42,9 +58,20 @@ Unzip `cys-iso-amd64`, then create a virtual machine:
 3. For the operating system, choose **Linux**, then the newest **Debian 64-bit Arm** in the list.
 4. Before starting it, open the settings and give it 4096 MB of memory and 2 processors.
 
+## Install it
+
+**This erases the whole disk.** Back up first, and try it in a virtual machine before a real computer.
+
+1. The computer must start with UEFI. Nearly all made since 2012 can.
+2. Open **Install Cys** on the desktop and follow the steps.
+3. Choose a disk passphrase you will remember. Without it, nobody can open the disk, including you.
+4. After the restart, open **Cys Center**, create a recovery key, and keep it on paper away from the computer.
+
+Earlier versions of files are on the same disk, so they do not replace a backup. Cys Center helps you set one up.
+
 ## Signing in
 
-Cys signs in by itself. If you are asked, the user is `harry` and the password is `live`. Nothing is saved when the
+The system on the ISO signs in by itself. If you are asked, the user is `harry` and the password is `live`. Nothing is saved when the
 virtual machine shuts down.
 
 ## Test a virus in the Virus Lab
