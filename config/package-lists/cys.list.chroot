@@ -57,6 +57,25 @@ python3-nautilus
 webext-keepassxc-browser
 webext-ublock-origin-firefox
 
+# Install Guard and the Python package test
+python3-pip
+python3-setuptools
+python3-venv
+python3-wheel
+
+# Kali Box and the practice targets
+aardvark-dns
+crun
+fuse-overlayfs
+netavark
+passt
+podman
+uidmap
+
+# What the weekly safety report reads
+iproute2
+pipewire-bin
+
 # The installer, and what an installed Cys needs to start
 calamares
 cryptsetup

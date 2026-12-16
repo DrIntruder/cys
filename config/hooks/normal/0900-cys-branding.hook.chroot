@@ -40,7 +40,16 @@ sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf
 grep -qx 'ENABLED=yes' /etc/ufw/ufw.conf
 /usr/libexec/cys-fix updates
 systemctl enable ufw.service apparmor.service cys-virus-lab.service cys-fake-dns.service \
-	cys-snapshots.timer usbguard.service
+	cys-snapshots.timer usbguard.service cys-watch.service cys-week-facts.timer
+systemctl --global enable cys-alarm.path cys-usage.service cys-week-ready.timer
+# Install Guard steps in when pip is asked to install something, also inside
+# virtual environments, which all use this Python.
+for startup in /etc/python3.*/sitecustomize.py; do
+	{ cat "$startup"; cat /usr/share/cys/sitecustomize.py; } > /tmp/sitecustomize.py
+	replace "$startup" < /tmp/sitecustomize.py
+	rm /tmp/sitecustomize.py
+	python3 -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' "$startup"
+done
 # Out of the box USBGuard refuses every device, keyboards included. Cys only
 # wants it to refuse new ones while the screen is locked, which GNOME asks it to.
 sed -i -E -e 's/^(ImplicitPolicyTarget|PresentDevicePolicy|PresentControllerPolicy|InsertedDevicePolicy)=.*/\1=allow/' \

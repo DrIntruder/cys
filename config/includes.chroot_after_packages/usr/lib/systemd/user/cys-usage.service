@@ -1,0 +1,12 @@
+[Unit]
+Description=Note which apps use the camera, microphone and internet
+ConditionPathExists=!/run/cys/virus-lab-on
+
+[Service]
+ExecStart=/usr/libexec/cys-usage
+Nice=15
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=graphical-session.target

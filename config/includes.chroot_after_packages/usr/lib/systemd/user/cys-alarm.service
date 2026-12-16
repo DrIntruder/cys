@@ -1,0 +1,5 @@
+[Unit]
+Description=The decoy alarm window
+
+[Service]
+ExecStart=/usr/bin/cys-alarm

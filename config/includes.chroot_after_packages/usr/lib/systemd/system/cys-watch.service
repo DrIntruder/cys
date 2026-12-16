@@ -1,0 +1,13 @@
+[Unit]
+Description=Cys decoy alarm
+ConditionPathExists=!/run/cys/virus-lab-on
+
+[Service]
+ExecStart=/usr/libexec/cys-watch
+RuntimeDirectory=cys/alarms
+RuntimeDirectoryPreserve=yes
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,25 @@
+#!/usr/bin/python3
+"""Sums up the system's logs for the weekly safety report. Runs as root, since people cannot read those logs."""
+import json
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/cys")
+from cys import usage  # noqa: E402
+
+
+def read(path):
+    try:
+        return Path(path).read_text(errors="replace")
+    except OSError:
+        return ""
+
+
+facts = usage.system_facts(
+    usage.output("journalctl", "-k", "--since", "-7d", "--no-pager", "-o", "cat", "--grep", "UFW BLOCK"),
+    usage.output("journalctl", "-u", "usbguard", "--since", "-7d", "--no-pager", "-o", "cat"),
+    read("/var/log/dpkg.log.1") + read("/var/log/dpkg.log"), read("/var/log/cys-alarms.jsonl"), time.time())
+usage.SYSTEM.parent.mkdir(parents=True, exist_ok=True)
+usage.SYSTEM.write_text(json.dumps(facts))
+usage.SYSTEM.chmod(0o644)

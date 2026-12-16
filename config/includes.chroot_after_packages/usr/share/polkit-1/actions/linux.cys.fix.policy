@@ -15,4 +15,32 @@
     <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin</allow_active></defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/cys-recovery-key</annotate>
   </action>
+  <action id="linux.cys.alarm-stop">
+    <description>Close a program the decoy alarm froze</description>
+    <message>Close the frozen program</message>
+    <icon_name>cys-center</icon_name>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>yes</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/cys-alarm-stop</annotate>
+  </action>
+  <action id="linux.cys.alarm-continue">
+    <description>Let a program the decoy alarm froze continue</description>
+    <message>Enter your password to let this program continue</message>
+    <icon_name>cys-center</icon_name>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/cys-alarm-continue</annotate>
+  </action>
+  <action id="linux.cys.panic-snapshot">
+    <description>Keep earlier versions of your files</description>
+    <message>Keep earlier versions of your files</message>
+    <icon_name>cys-center</icon_name>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>yes</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/cys-panic-snapshot</annotate>
+  </action>
+  <action id="linux.cys.undo-app">
+    <description>Remove an app you added</description>
+    <message>Enter your password to undo this app</message>
+    <icon_name>cys-center</icon_name>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/cys-undo-app</annotate>
+  </action>
 </policyconfig>

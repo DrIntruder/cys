@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Weekly Safety Report
+Comment=See what used your camera, microphone and internet
+Exec=cys-report
+Icon=cys-report
+Categories=System;Utility;
+Keywords=privacy;camera;microphone;internet;week;
+StartupWMClass=linux.cys.Report

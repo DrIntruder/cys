@@ -1,0 +1,8 @@
+[Unit]
+Description=Open the decoy alarm window when there is an alarm
+
+[Path]
+PathChanged=/run/cys/alarms
+
+[Install]
+WantedBy=graphical-session.target

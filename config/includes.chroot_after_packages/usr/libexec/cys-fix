@@ -19,6 +19,7 @@ case "${1:-}" in
 		rm -f /etc/NetworkManager/conf.d/cys-site-blocking.conf
 		systemctl reload NetworkManager ;;
 	time-machine) systemctl enable --now cys-snapshots.timer && systemctl start cys-snapshots.service ;;
+	decoy-alarm) systemctl enable --now cys-watch.service ;;
 	usb-lock) systemctl enable --now usbguard.service ;;
 	*) echo "cys-fix: unknown action" >&2; exit 2 ;;
 esac

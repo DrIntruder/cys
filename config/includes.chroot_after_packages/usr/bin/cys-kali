@@ -1,0 +1,117 @@
+#!/usr/bin/python3
+"""Kali Box: Kali's tools in their own space, and websites made to be attacked."""
+import argparse
+import subprocess
+import sys
+import threading
+
+sys.path.insert(0, "/usr/lib/cys")
+from cys import kali, status  # noqa: E402
+
+RULE = "Only test what you own or have written permission to test. Testing anything else is a crime in most countries."
+
+
+def build(window, pages):
+    from cys import ui
+    holder = ui.Adw.Bin()
+    pages.add(ui.page("Kali Box", holder))
+
+    def refresh(*_):
+        def work():
+            box = kali.state()
+            running = {name: kali.state(name) == "running" for name in kali.TARGETS}
+            ui.GLib.idle_add(show, box, running)
+        threading.Thread(target=work, daemon=True).start()
+
+    def in_terminal(*words):
+        ui.run(["gnome-terminal", "--wait", "--", "cys-kali", *words], refresh)
+
+    def later(work, problem):
+        def run():
+            try:
+                work()
+                words = None
+            except (OSError, subprocess.SubprocessError):
+                words = problem
+            ui.GLib.idle_add(lambda: (refresh(), words and window.say(words), False)[-1])
+        threading.Thread(target=run, daemon=True).start()
+
+    def switch(name, on):
+        if on:
+            in_terminal("target", "start", name)
+        else:
+            later(lambda: kali.stop_target(name), "It could not be stopped")
+
+    def show(state, running):
+        box = ui.column()
+        box.append(ui.Gtk.Image(icon_name="cys-kali", pixel_size=88))
+        box.append(ui.text("Kali Box", "title-1"))
+        box.append(ui.text("Kali's security tools, kept apart from your own files. The only folder they share with you is KaliBox.", "dim-label"))
+        if status.is_live():
+            box.append(ui.text("Install Cys first. Kali Box needs several GB of disk space."))
+        elif state is None:
+            box.append(ui.group(rows=[
+                ui.row("Small set", "nmap, sqlmap, hydra, john and other basics. About 2 GB",
+                       end=ui.button("Set Up", lambda: in_terminal("setup", "small"), "suggested-action", pill=False)),
+                ui.row("Kali's top 10", "Adds Metasploit, Burp Suite, Wireshark and more. Several GB",
+                       end=ui.button("Set Up", lambda: in_terminal("setup", "top10"), pill=False))]))
+        else:
+            box.append(ui.button("Open a Kali Terminal", lambda: ui.run(["gnome-terminal", "--", "cys-kali", "shell"]), "suggested-action"))
+            box.append(ui.group(rows=[
+                ui.row("Add Kali's top 10", "Metasploit, Burp Suite, Wireshark and more",
+                       end=ui.button("Add", lambda: in_terminal("setup", "top10"), pill=False)),
+                ui.row("Delete Kali Box", "Your KaliBox folder stays",
+                       end=ui.button("Delete", lambda: later(kali.remove, "It could not be deleted"), "destructive-action", pill=False))]))
+        if not status.is_live():
+            rows = []
+            for name, (_image, _port, _path, title, words) in kali.TARGETS.items():
+                end = ui.Gtk.Box(spacing=6)
+                if running[name]:
+                    end.append(ui.button("Open", lambda name=name: ui.run(["xdg-open", kali.address(name)]), "suggested-action", pill=False))
+                end.append(ui.button("Stop" if running[name] else "Start", lambda name=name: switch(name, not running[name]), pill=False))
+                rows.append(ui.row(title, f"{words}. From Kali Box: {name}:{kali.TARGETS[name][1]}", end=end))
+            box.append(ui.group("Practice targets", rows, "Websites made to be attacked. Only this computer can reach them."))
+        box.append(ui.text(RULE, "dim-label"))
+        holder.set_child(box)
+    refresh()
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Kali's tools in their own space, and websites to practise on.")
+    parts = parser.add_subparsers(dest="part")
+    parts.add_parser("setup", help="download Kali and some tools").add_argument("tools", choices=kali.SETS, nargs="?", default="small")
+    parts.add_parser("shell", help="open a Kali terminal")
+    parts.add_parser("remove", help="delete Kali Box")
+    target = parts.add_parser("target", help="start or stop a website to practise on")
+    target.add_argument("action", choices=["start", "stop"])
+    target.add_argument("name", choices=kali.TARGETS)
+    options = parser.parse_args()
+    if options.part is None:
+        from cys import ui
+        return ui.window("linux.cys.Kali", "Kali Box", build, 660, 720)
+    try:
+        if options.part == "setup":
+            kali.setup(options.tools)
+            print(f"\nKali Box is ready.\n{RULE}")
+        elif options.part == "shell":
+            if kali.state() is None:
+                sys.exit("Kali Box is not set up yet. Run: cys-kali setup")
+            kali.start()
+            return kali.podman("exec", "-it", kali.NAME, "bash", "-l").returncode
+        elif options.part == "remove":
+            kali.remove()
+        elif options.action == "start":
+            kali.start_target(options.name)
+            print(f"Ready at {kali.address(options.name)}")
+        else:
+            kali.stop_target(options.name)
+    except subprocess.CalledProcessError:
+        print("\nThat did not work. Check your internet connection and free disk space, then try again.", file=sys.stderr)
+        if sys.stdin.isatty():
+            input("Press Enter to close.")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

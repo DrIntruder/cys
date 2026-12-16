@@ -1,0 +1,52 @@
+#!/usr/bin/python3
+"""The weekly safety report."""
+import argparse
+import json
+import sys
+from datetime import date
+
+sys.path.insert(0, "/usr/lib/cys")
+from cys import usage  # noqa: E402
+
+
+def facts():
+    try:
+        return json.loads(usage.SYSTEM.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def build(window, pages):
+    from cys import ui
+    used, system, box = usage.week(usage.load(), date.today()), facts(), ui.column()
+    box.append(ui.text("Your week", "title-1"))
+    box.append(ui.text("The last seven days on this computer. This stays on this computer and is forgotten after two weeks.", "dim-label"))
+    for kind, title, icon in (("camera", "Camera", "camera-web-symbolic"), ("microphone", "Microphone", "audio-input-microphone-symbolic"),
+                              ("internet", "Internet", "network-wired-symbolic")):
+        rows = [ui.row(name, usage.spoken(seconds), icon) for name, seconds in used[kind][:12]]
+        box.append(ui.group(title, rows or [ui.row("No app used it" if kind != "internet" else "No app went online", icon=icon)]))
+    if system:
+        stopped = [(f"{system['connections']:,} uninvited connections", "Blocked by the firewall"),
+                   (f"{system['usb']} USB devices", "Refused while the screen was locked"),
+                   (f"{len(system['alarms'])} programs touched a decoy", ", ".join(sorted(set(system["alarms"]))[:5]))]
+        box.append(ui.group("What Cys stopped", [ui.row(title, words) for title, words in stopped]))
+        box.append(ui.group("Kept up to date", [ui.row(f"{system['updates']} packages updated")]))
+    else:
+        box.append(ui.group("What Cys stopped", [ui.row("Ready within a day of installing Cys")]))
+    box.append(ui.text(f"Cys looks every {usage.EVERY} seconds, so very short use can be missed. It does not see which websites were "
+                       "blocked, because Quad9 does that.", "dim-label"))
+    pages.add(ui.page("Weekly safety report", box))
+
+
+def main():
+    parser = argparse.ArgumentParser(description="See what used your camera, microphone and internet this week.")
+    parser.add_argument("--json", action="store_true", help="print the report instead of opening a window")
+    if parser.parse_args().json:
+        print(json.dumps({"used": usage.week(usage.load(), date.today()), "system": facts()}, indent=2))
+        return 0
+    from cys import ui
+    return ui.window("linux.cys.Report", "Weekly safety report", build)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

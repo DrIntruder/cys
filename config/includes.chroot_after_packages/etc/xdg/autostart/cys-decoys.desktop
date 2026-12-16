@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Cys decoys
+Exec=/usr/libexec/cys-decoys
+NoDisplay=true
+OnlyShowIn=GNOME;

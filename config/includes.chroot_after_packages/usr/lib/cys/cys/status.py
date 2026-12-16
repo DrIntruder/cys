@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import lab, snapshots
+from . import decoys, lab, snapshots
 
 OK, PROBLEM, UNKNOWN, LATER = "ok", "problem", "unknown", "later"
 
@@ -128,6 +128,21 @@ def time_machine():
     return Check("File Time Machine", OK, f"{len(kept)} earlier versions of your files are kept")
 
 
+def decoy_alarm():
+    home = Path.home()
+    if (home / ".config/cys/decoys-off").exists():
+        return Check("Decoy alarm", PROBLEM, "The decoy alarm is off. Turn it on below")
+    service = output("systemctl", "show", "-P", "ActiveState", "cys-watch")
+    if service is None:
+        return Check("Decoy alarm", UNKNOWN, "Cys could not check the decoy alarm")
+    if service != "active":
+        return Check("Decoy alarm", PROBLEM, "Nothing is watching the decoy files", "decoy-alarm")
+    here = sum((home / name).exists() for name in decoys.FILES)
+    if not here and home != Path("/root"):
+        return Check("Decoy alarm", UNKNOWN, "The decoy files are added the next time you sign in")
+    return Check("Decoy alarm", OK, "Fake files catch programs that look for your secrets")
+
+
 def backup():
     if is_live():
         return Check("Backup", LATER, "Set up once Cys is installed")
@@ -143,7 +158,7 @@ def backup():
 
 
 def all_checks():
-    return [firewall(), app_limits(), updates(), secure_boot(), encryption(), usb_lock(), time_machine(), backup()]
+    return [firewall(), app_limits(), updates(), secure_boot(), encryption(), usb_lock(), time_machine(), decoy_alarm(), backup()]
 
 
 def lab_is_on():
