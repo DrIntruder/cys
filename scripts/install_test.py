@@ -44,6 +44,21 @@ INSTALLED = [
      "grep -rq 'Type your disk passphrase' /tmp/start --include=functions; result=$?; rm -rf /tmp/start; [ $result = 0 ]"),
     ("nothing failed to start", "! systemctl --failed --no-legend --plain | grep ."),
 ]
+NEW_TOOLS = [
+    ("an app and what it brought can be undone",
+     "SUDO_UID=1000 apt-get install -y -q cowsay > /dev/null 2>&1; test -e /usr/games/cowsay && /usr/libexec/cys-undo-app cowsay > /tmp/undo 2>&1; "
+     "tail -n 4 /tmp/undo; ! test -e /usr/games/cowsay && ! /usr/libexec/cys-undo-app gnome-shell"),
+    ("Kali Box reaches a practice target, and only this computer does",
+     f"{DESKTOP} sh -c 'cd; cys-kali setup none && cys-kali target start juice-shop' > /tmp/kali 2>&1; tail -n 5 /tmp/kali; "
+     f"for i in $(seq 30); do {DESKTOP} podman exec kali-box bash -c 'exec 3<>/dev/tcp/juice-shop/3000; printf \"HEAD / HTTP/1.0\\r\\n\\r\\n\" >&3; head -n 1 <&3' "
+     "2>/dev/null | grep 200 && break; sleep 3; done && ss -Hltn | grep '127.0.0.1:3000' && "
+     f"! {DESKTOP} podman exec kali-box ls /home/{USER}/Documents && {DESKTOP} podman exec kali-box grep -i kali /etc/os-release"),
+    ("the panic key goes offline, locks and keeps the files",
+     f"{AS_USER} systemd-run --user --collect -q cys-panic; for i in $(seq 20); do sleep 2; [ -e /.snapshots/keep-everything ] && break; done; "
+     f"nmcli networking; nmcli networking | grep disabled && [ -e /.snapshots/keep-everything ] && "
+     f"{AS_USER} gdbus call --session --dest org.gnome.ScreenSaver --object-path /org/gnome/ScreenSaver --method org.gnome.ScreenSaver.GetActive | grep true; "
+     "result=$?; nmcli networking on; loginctl unlock-sessions; /usr/libexec/cys-snapshots release; [ $result = 0 ]"),
+]
 PROTECTED = [
     ("an earlier version of a file comes back",
      f"runuser -u {USER} -- sh -c 'echo first > {NOTE}' && /usr/libexec/cys-snapshots home && "
@@ -222,6 +237,8 @@ def check_installed(architecture, work, disk, variables, output, timeout):
             print("Protection:", flush=True)
             check(shell, PROTECTED, 0)
             check_usb_lock(machine, shell, problems)
+            print("New tools:", flush=True)
+            check(shell, NEW_TOOLS if architecture == "amd64" else NEW_TOOLS[:1] + NEW_TOOLS[2:], 60 * slow)
 
             print("Going back after a bad update:", flush=True)
             shell.run("touch /etc/this-is-the-broken-one; mv /usr/lib/systemd/systemd /usr/lib/systemd/gone; sync", 60)

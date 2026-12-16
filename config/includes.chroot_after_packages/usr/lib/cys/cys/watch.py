@@ -28,6 +28,10 @@ EVENT = struct.Struct("=IBBHQii")
 TRUSTED = re.compile(r"^/usr/(libexec/(localsearch|tracker)[\w.-]*|bin/(nautilus|baobab)|lib/cys/.*)$")
 
 
+# Small tools that scripts use. The script that started one is what the person needs to know.
+TOOLS = re.compile(r"^(cat|cp|mv|dd|head|tail|base64|xxd|od|tar|gzip|zip|7z|openssl|gpg|curl|wget|rsync|scp|grep|strings|sha256sum)$")
+
+
 def program(pid):
     """What a process is: its program file, a name a person would recognise, and its owner."""
     base = Path(f"/proc/{pid}")
@@ -42,7 +46,23 @@ def program(pid):
     # For python3 thief.py the script is the answer, not Python.
     if re.fullmatch(r"(python[\d.]*|bash|dash|sh|zsh|perl|node|ruby)", name):
         name = next((Path(word).name for word in words[1:] if not word.startswith("-")), name)
+    if TOOLS.match(name):
+        parent = starter(pid)
+        if parent:
+            name = f"{parent} (using {name})"
     return {"path": path, "name": name[:80], "uid": owner, "command": " ".join(words)[:300]}
+
+
+def starter(pid):
+    """The script that started a small tool, or None if a person typed it."""
+    try:
+        parent = int(Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[1])
+        words = Path(f"/proc/{parent}/cmdline").read_bytes().rstrip(b"\0").decode("utf-8", "replace").split("\0")
+    except (OSError, ValueError, IndexError):
+        return None
+    if not re.search(r"(python[\d.]*|bash|dash|sh|zsh|perl|node|ruby)$", words[0]):
+        return None
+    return next((Path(word).name for word in words[1:] if not word.startswith("-")), None)
 
 
 def group_of(pid):
