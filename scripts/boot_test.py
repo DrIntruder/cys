@@ -122,13 +122,13 @@ class SerialShell:
         return int(match.group(2)), match.group(1).replace("\r", "").strip()
 
 
-def run_checks(shell, checks, timeout, pause=5):
+def run_checks(shell, checks, timeout, pause=5, limit=200):
     """Repeat the failing checks until they pass or time runs out. Return what still fails."""
     deadline, remaining = time.monotonic() + timeout, list(checks)
     while True:
         failed = []
         for name, command in remaining:
-            status, output = shell.run(command, 200)
+            status, output = shell.run(command, limit)
             if status == 0:
                 print(f"  ok      {name}", flush=True)
             else:
@@ -247,7 +247,7 @@ LAB_CHECKS = [
      "grep -q practice-virus.example /tmp/report && grep -q 203.0.113.66 /tmp/report && grep -q 'Deleted 6 files' /tmp/report"),
     ("a web page is opened and watched",
      "echo '<img src=http://hidden-in-the-page.example/a.png>' > /tmp/invoice.html; "
-     f"{OPEN} /tmp/invoice.html --seconds 100 > /tmp/report; cat /tmp/report; grep -q hidden-in-the-page.example /tmp/report"),
+     f"{OPEN} /tmp/invoice.html --seconds 100 > /tmp/report; cat /tmp/report; grep -q hidden-in-the-page.example /tmp/report && ! grep -q mozilla /tmp/report"),
     ("a document is opened and watched",
      "printf 'a,b\\n1,2\\n' > /tmp/prices.csv; "
      f"{OPEN} /tmp/prices.csv --seconds 60 > /tmp/report; cat /tmp/report; grep -q '\"stopped\": true' /tmp/report"),
@@ -279,7 +279,11 @@ def check_system(platform, iso, output, timeout, name="system", checks=CHECKS, o
             try:
                 if not shell.wait_ready(timeout):
                     return ["the system did not start"]
-                failed = run_checks(shell, checks, timeout)
+                if "-enable-kvm" in machine.command:
+                    failed = run_checks(shell, checks, timeout)
+                else:  # programs take several times longer to open
+                    checks = [(title, command.replace("--seconds 100", "--seconds 600")) for title, command in checks]
+                    failed = run_checks(shell, checks, timeout, limit=800)
                 for name, details in failed:
                     print(f"  FAILED  {name}\n{details}", flush=True)
                 _, units = shell.run("systemctl --failed --no-legend --plain")

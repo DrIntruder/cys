@@ -157,3 +157,12 @@ def test_scam_guard_stops_a_pasted_command(tmp_path):
     finally:
         os.close(terminal)
         os.waitpid(pid, 0)
+
+
+def test_what_firefox_does_for_itself_is_not_blamed_on_the_page():
+    for file in ("/home/harry/.config/mozilla/firefox/a.default-esr/cookies.sqlite", "/home/harry/.mozilla/x", "/home/harry/.cache/mozilla/y"):
+        assert lab.OWN_FILES.search(file)
+    assert not lab.OWN_FILES.search("/home/harry/Documents/letter.odt")
+    assert lab.OWN_CONTACTS.search("firefox.settings.services.mozilla.com")
+    for name in ("hidden-in-the-page.example", "notmozilla.com", "mozilla.com.evil.example"):
+        assert not lab.OWN_CONTACTS.search(name)
