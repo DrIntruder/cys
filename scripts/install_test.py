@@ -129,10 +129,10 @@ def install(architecture, iso, work, disk, variables, output, timeout):
         page("3-keyboard")
         machine.combo("alt", "n")
         pause(3)
-        machine.click(312, 172)  # erase disk
+        machine.click(316, 177)  # erase disk
         pause(1)
-        for field in (541, 770):
-            machine.click(field, 522)
+        for field in (555, 780):
+            machine.click(field, 498)
             machine.write(PASSPHRASE)
         page("4-disk")
         machine.combo("alt", "n")

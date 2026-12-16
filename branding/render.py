@@ -38,3 +38,8 @@ png(splash(1280, 800, 380), SHARE / "cys/boot-theme/background.png", 1280, 800)
 installer = ROOT / "config/includes.chroot_after_packages/etc/calamares/branding/cys"
 png((BRANDING / "mark.svg").read_text(), installer / "logo.png", 256, 256)
 png((BRANDING / "wordmark.svg").read_text(), installer / "welcome.png", 520, 149)
+for name, shape in {
+    "tick": '<path d="M3 9.5l4 4 8-9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>',
+    "dot": '<circle cx="9" cy="9" r="4" fill="#fff"/>',
+}.items():
+    png(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18">{shape}</svg>', installer / f"{name}.png", 36, 36)
