@@ -7,10 +7,10 @@ import threading
 from pathlib import Path
 
 sys.path.insert(0, "/usr/lib/cys")
-from cys import lab  # noqa: E402
+from cys import lab, replay  # noqa: E402
 
 
-def report_only(path, seconds):
+def report_only(path, seconds, page=None):
     """For the automatic checks: run a file and print the report."""
     if not lab.ON.exists():
         print("The Virus Lab is not on. Restart and choose it in the boot menu.", file=sys.stderr)
@@ -20,6 +20,8 @@ def report_only(path, seconds):
     except lab.CannotRun as reason:
         print(reason, file=sys.stderr)
         return 2
+    if page:
+        Path(page).write_text(replay.page(report))
     print(json.dumps({**report.as_dict(), "findings": [text for text, _ in report.findings()]}, indent=2))
     return 0
 
@@ -73,7 +75,7 @@ def show_window(path=None):
             page = status_page(
                 "cys-virus-lab", "Test a suspicious file",
                 "Protections are off and Cys is not connected to the internet. The file can do whatever it likes, "
-                "and restarting wipes everything.",
+                "and restarting wipes everything.\n\nYou can test programs, scripts, documents, and Python packages (.whl or .tar.gz).",
                 button("Choose a File…", self.choose, "suggested-action"),
                 button("Try the Practice Virus", lambda: self.start(lab.PRACTICE)))
             page.add_controller(drop)
@@ -122,28 +124,54 @@ def show_window(path=None):
                           margin_start=12, margin_end=12)
             title = Gtk.Label(label=result.name, wrap=True, css_classes=["title-1"])
             box.append(title)
+            for note in result.notes:
+                box.append(Gtk.Label(label=note, wrap=True, css_classes=["dim-label"], justify=Gtk.Justification.CENTER))
             findings = result.findings()
-            group = Adw.PreferencesGroup()
+            summary = Adw.PreferencesGroup(title="What it did")
             for text, details in findings:
-                row = Adw.ExpanderRow(title=text, enable_expansion=bool(details))
-                row.add_prefix(Gtk.Image(icon_name="dialog-warning-symbolic", css_classes=["warning"]))
-                for detail in details[:100]:
-                    row.add_row(Adw.ActionRow(title=GLib.markup_escape_text(detail), title_selectable=True))
-                if len(details) > 100:
-                    row.add_row(Adw.ActionRow(title=f"and {len(details) - 100} more"))
-                group.add(row)
+                summary.add(self.details_row(text, details, "dialog-warning-symbolic"))
             if not findings:
-                group.add(Adw.ActionRow(title="Cys did not see it do anything"))
-            box.append(group)
+                summary.add(Adw.ActionRow(title="Cys did not see it do anything"))
+            box.append(summary)
+            if result.steps:
+                steps = Adw.PreferencesGroup(
+                    title="Attack Replay", description="In order, with the names MITRE ATT&amp;CK gives to attackers' techniques")
+                for step in result.steps:
+                    names = ", ".join(" ".join(item) for item in step["techniques"])
+                    row = self.details_row(step["text"], step["details"])
+                    row.set_subtitle(GLib.markup_escape_text(f"{step['after']:.1f} s" + (f"  ·  {names}" if names else "")))
+                    steps.add(row)
+                box.append(steps)
             box.append(Gtk.Label(
                 label="This shows what Cys saw, not proof that a file is safe. Some viruses hide when they notice "
                       "a virtual machine.", wrap=True, css_classes=["dim-label"], justify=Gtk.Justification.CENTER))
             buttons = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER)
+            save = button("Save Report…", lambda: self.save(result))
+            buttons.append(save)
             buttons.append(button("Run Again", lambda: self.start(self.last)))
             buttons.append(button("Test Another File", self.show_start))
             buttons.append(button("Wipe and Restart", self.restart, "destructive-action"))
             box.append(buttons)
             self.content.set_child(Gtk.ScrolledWindow(child=Adw.Clamp(child=box, maximum_size=620), vexpand=True))
+
+        def details_row(self, text, details, icon=None):
+            row = Adw.ExpanderRow(title=GLib.markup_escape_text(text), enable_expansion=bool(details))
+            if icon:
+                row.add_prefix(Gtk.Image(icon_name=icon, css_classes=["warning"]))
+            for detail in details[:100]:
+                row.add_row(Adw.ActionRow(title=GLib.markup_escape_text(detail), title_selectable=True))
+            if len(details) > 100:
+                row.add_row(Adw.ActionRow(title=f"and {len(details) - 100} more"))
+            return row
+
+        def save(self, result):
+            def chosen(dialog, answer):
+                try:
+                    Path(dialog.save_finish(answer).get_path()).write_text(replay.page(result))
+                except (GLib.Error, OSError):
+                    pass  # the person closed the window, or the place cannot be written to
+            Gtk.FileDialog(title="Save the report. Restarting wipes this computer, so use another disk",
+                           initial_name=f"Attack Replay {result.name}.html").save(self, None, chosen)
 
         def restart(self):
             Gio.Subprocess.new(["systemctl", "reboot"], Gio.SubprocessFlags.NONE)
@@ -163,9 +191,10 @@ def main():
     parser = argparse.ArgumentParser(description="Run a suspicious file in the Virus Lab and see what it does.")
     parser.add_argument("file", nargs="?", help="a file to test straight away")
     parser.add_argument("--report", metavar="FILE", help="run a file and print the report instead of opening a window")
+    parser.add_argument("--page", metavar="FILE", help="with --report, also save the Attack Replay as a web page")
     parser.add_argument("--seconds", type=int, default=60, help="how long the file may run")
     options = parser.parse_args()
-    return report_only(options.report, options.seconds) if options.report else show_window(options.file)
+    return report_only(options.report, options.seconds, options.page) if options.report else show_window(options.file)
 
 
 if __name__ == "__main__":

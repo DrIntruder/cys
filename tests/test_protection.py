@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 IMAGE = ROOT / "config/includes.chroot_after_packages"
 sys.dont_write_bytecode = True  # keep the image folder clean
 sys.path.insert(0, str(IMAGE / "usr/lib/cys"))
-from cys import lab, status  # noqa: E402
+from cys import decoys, guard, lab, package, replay, status  # noqa: E402
 
 
 def test_trace_is_turned_into_a_report():
@@ -35,6 +35,64 @@ def test_trace_is_turned_into_a_report():
     assert seen["changed"] == ["/home/harry/VirusLab/notes.txt", "/home/harry/.config/autostart/x.desktop"]
     assert seen["deleted"] == ["/home/harry/photo.jpg"]
     assert seen["contacts"] == ["203.0.113.9 (port 443)"]
+
+
+def test_short_names_are_resolved_in_the_right_folder():
+    seen = lab.read_trace([
+        '10 1700000001.5 unlinkat(3</home/harry/Pictures>, "a.jpg", 0) = 0',
+        '10 1700000002.0 openat(AT_FDCWD</tmp/x>, "b.txt", O_WRONLY|O_CREAT, 0666) = 4</tmp/x/b.txt>',
+        '10 1700000003.0 rename("b.txt", "c.txt") = 0',
+        '10 1700000004.0 openat(AT_FDCWD</home/harry>, ".ssh/id_rsa", O_RDONLY) = -1 ENOENT (No such file or directory)',
+    ], "/start")
+    assert seen["deleted"] == ["/home/harry/Pictures/a.jpg", "/tmp/x/b.txt"]
+    assert seen["changed"] == ["/tmp/x/b.txt", "/tmp/x/c.txt"]
+    assert seen["secrets"] == ["/home/harry/.ssh/id_rsa"]
+    assert seen["actions"][0] == (1700000001.5, "deleted", "/home/harry/Pictures/a.jpg")
+
+
+def test_replay_recognises_ransomware_and_names_techniques():
+    actions = [(10.0, "secrets", "/home/h/.ssh/id_rsa")]
+    for n in range(4):
+        actions += [(11.0 + n, "changed", f"/home/h/{n}.jpg.locked"), (11.1 + n, "deleted", f"/home/h/{n}.jpg")]
+    actions += [(20.0, "startup", "/home/h/.config/autostart/x.desktop"), (21.0, "contacts", "evil.example")]
+    steps = replay.steps(actions, 10.0)
+    assert [(step["after"], step["kind"]) for step in steps] == [(0, "secrets"), (1.1, "locked"), (10, "startup"), (11, "contacts")]
+    assert steps[0]["text"] == "Looked for your SSH keys"
+    assert steps[1]["text"] == "Locked 4 files, as ransomware does"
+    assert [step["techniques"][0][0] for step in steps] == ["T1552.004", "T1486", "T1547.013", "T1071"]
+
+
+def test_replay_page_cannot_be_hijacked_by_a_file_name():
+    report = lab.Report("<script>alert(1)</script>", steps=replay.steps([(1.0, "changed", "/home/h/<img src=x onerror=alert(1)>")]))
+    page = replay.page(report)
+    assert "<script>" not in page and "<img" not in page
+
+
+def test_python_packages_are_recognised(tmp_path):
+    import io
+    import tarfile
+    import zipfile
+    source = tmp_path / "thing-1.0.tar.gz"
+    with tarfile.open(source, "w:gz") as archive:
+        archive.addfile(tarfile.TarInfo("thing-1.0/setup.py"), io.BytesIO())
+    with zipfile.ZipFile(tmp_path / "photos.zip", "w") as archive:
+        archive.writestr("holiday.txt", "x")
+    with zipfile.ZipFile(tmp_path / "thing.whl", "w") as archive:
+        archive.writestr("thing/__init__.py", "")
+    assert package.is_package(source) and package.is_package(tmp_path / "thing.whl")
+    assert not package.is_package(tmp_path / "photos.zip")
+    assert lab.command_for(source) == [package.TESTER, str(source)]
+
+
+def test_decoys_never_replace_a_real_file(tmp_path):
+    (tmp_path / ".aws").mkdir()
+    (tmp_path / ".aws/credentials").write_text("real")
+    (tmp_path / "Documents").mkdir()
+    added = {str(path.relative_to(tmp_path)) for path in decoys.plant(tmp_path)}
+    assert (tmp_path / ".aws/credentials").read_text() == "real"
+    assert added == {".ssh/id_rsa_old", ".config/accounts-old.csv", "Documents/.0-accounts.csv"}
+    assert decoys.plant(tmp_path) == []
+    assert all(replay.secret(str(tmp_path / name)) for name in decoys.FILES if not name.startswith("Pictures"))
 
 
 @pytest.mark.parametrize("path, starts", [
@@ -166,3 +224,47 @@ def test_what_firefox_does_for_itself_is_not_blamed_on_the_page():
     assert lab.OWN_CONTACTS.search("firefox.settings.services.mozilla.com")
     for name in ("hidden-in-the-page.example", "notmozilla.com", "mozilla.com.evil.example"):
         assert not lab.OWN_CONTACTS.search(name)
+
+
+@pytest.mark.parametrize("name, known", [
+    ("reqeusts", "requests"), ("numpyy", "numpy"), ("coloramma", "colorama"), ("python_dateutil", None), ("requests", None),
+    ("flask-cors", None), ("Django", None), ("pandas", None), ("psycopg", None)])
+def test_lookalike_names(name, known):
+    assert guard.looks_like(name) == known
+
+
+def test_install_guard_reads_without_running():
+    bad = """
+import os as o, base64
+from urllib import request
+exec(base64.b64decode("cHJpbnQoMSk="))
+open(o.path.expanduser("~/.ssh/id_rsa"))
+o.system("id")
+"""
+    texts = [reason.text for reason in guard.look_at(bad, "x-1/setup.py", installs=True) if reason.level == guard.HIGH]
+    assert texts == ["It unscrambles hidden code and runs it", "It mentions a place attackers look in or send to: .ssh",
+                     "It connects to the internet while it installs"] or set(texts) == {
+        "It unscrambles hidden code and runs it", "It mentions a place attackers look in or send to: .ssh",
+        "It connects to the internet while it installs"}
+    assert guard.look_at("from setuptools import setup\nsetup(name='fine')", "x-1/setup.py", installs=True) == []
+    assert guard.look_at("def broken(:", "x-1/setup.py", installs=True)[0].level == guard.HIGH
+
+
+def test_the_python_hook_only_acts_on_pip_install():
+    text = (IMAGE / "usr/share/cys/sitecustomize.py").read_text()
+    compile(text, "sitecustomize.py", "exec")
+    asked = []
+    for words, expected in [(["python3", "-m", "pip", "install", "x"], True), (["python3", "/v/bin/pip3.13", "-q", "install", "x"], True),
+                            (["python3", "-m", "pip", "list"], False), (["python3", "pipeline.py", "install"], False),
+                            (["python3", "/tmp/x/pip/__pip-runner__.py", "install", "x"], False)]:
+        fake = f"""
+import os, subprocess, sys
+sys.orig_argv = {words!r}
+os.access = lambda *_: True
+subprocess.call = lambda command: print("ASKED") or 0
+exec(open({str(IMAGE / "usr/share/cys/sitecustomize.py")!r}).read())
+"""
+        said = subprocess.run([sys.executable, "-c", fake], capture_output=True, text=True,
+                              env={"PATH": os.environ["PATH"], "HOME": "/nowhere"}).stdout
+        asked.append(("ASKED" in said) is expected)
+    assert all(asked)

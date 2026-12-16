@@ -1,0 +1,47 @@
+#!/usr/bin/python3
+"""Installs a Python package the way pip would, then loads it. Only the Virus Lab runs this."""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+work = Path.home() / "VirusLab/.package-test"
+shutil.rmtree(work, ignore_errors=True)
+(work / "tmp").mkdir(parents=True)
+# pip's own clutter stays in one folder, so anything elsewhere is the package's doing.
+place = {**os.environ, "TMPDIR": str(work / "tmp"), "PIP_CACHE_DIR": str(work / "cache"), "PYTHONDONTWRITEBYTECODE": "1",
+         "PIP_DISABLE_PIP_VERSION_CHECK": "1", "CYS_INSTALL_GUARD": "off"}
+python = work / "env/bin/python3"
+result = {"installed": False, "used": [], "missing": []}
+
+
+def run(*command, seconds=40):
+    try:
+        done = subprocess.run(list(map(str, command)), env=place, cwd=work, text=True, capture_output=True, timeout=seconds)
+    except subprocess.TimeoutExpired:
+        return None, ""
+    return done.returncode, done.stdout + done.stderr
+
+
+run(sys.executable, "-m", "venv", "--system-site-packages", work / "env")
+status, said = run(python, "-m", "pip", "install", "--no-index", "--no-deps", "--no-build-isolation",
+                   "--ignore-installed", sys.argv[1])
+result["installed"] = status == 0
+(work / "pip.log").write_text(said)
+
+places = list((work / "env/lib").glob("python3*/site-packages"))
+if status == 0 and places:
+    for item in sorted(places[0].iterdir()):
+        name = item.name.split(".")[0]
+        module = (item / "__init__.py").exists() if item.is_dir() else item.suffix in (".py", ".so")
+        if not module or name.startswith("_") or name in ("pip", "setuptools", "pkg_resources", "distutils-precedence"):
+            continue
+        status, said = run(python, "-c", "import importlib, sys; importlib.import_module(sys.argv[1])", name, seconds=20)
+        result["used"].append(name)
+        missing = re.search(r"No module named '([^'.]+)", said)
+        if status and missing:
+            result["missing"].append(missing[1])
+(work / "result.json").write_text(json.dumps(result))
