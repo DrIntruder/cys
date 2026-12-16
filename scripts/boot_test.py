@@ -101,7 +101,11 @@ class SerialShell:
         """Wait for the shell. The sum proves a shell answered, not an echo."""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            self.sock.sendall(b"stty -echo; PS1=; PS2=; echo ready-$((40+2))\n")
+            try:
+                # The new line first ends whatever an earlier attempt left half sent.
+                self.sock.sendall(b"\nstty -echo; PS1=; PS2=; echo ready-$((40+2))\n")
+            except TimeoutError:
+                pass  # a slow machine is not reading its serial port yet
             if self._read_until(r"ready-42", 5):
                 return True
         return False
