@@ -81,6 +81,7 @@ class SerialShell:
         self.sock = sock
         # QEMU's ARM serial port stops listening if it is written to too early.
         self.wait_for_prompt = wait_for_prompt
+        self.prompt_seen = False
         self.count = 0
 
     def _read_until(self, pattern, timeout):
@@ -102,8 +103,11 @@ class SerialShell:
     def wait_ready(self, timeout):
         """Wait for the shell. The sum proves a shell answered, not an echo."""
         deadline = time.monotonic() + timeout
-        if self.wait_for_prompt and not self._read_until(r"# ", timeout):
-            return False
+        if self.wait_for_prompt and not self.prompt_seen:
+            if not self._read_until(r"# ", timeout):
+                return False
+            self.prompt_seen = True
+            deadline += 30
         while time.monotonic() < deadline:
             try:
                 # The new line first ends whatever an earlier attempt left half sent.
