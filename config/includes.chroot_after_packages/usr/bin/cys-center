@@ -76,13 +76,87 @@ def show_window():
                     fix.connect("clicked", lambda _button, action=check.fix: run(
                         ["pkexec", "/usr/libexec/cys-fix", action], lambda _ok: self.refresh()))
                     row.add_suffix(fix)
+                if check.open:
+                    helper = Gtk.Button(label="Set Up", valign=Gtk.Align.CENTER, css_classes=["suggested-action"])
+                    helper.connect("clicked", lambda _button, app=check.open: Gio.DesktopAppInfo.new(app).launch([], None))
+                    row.add_suffix(helper)
+                if check.name == "Disk encryption" and check.state == status.OK:
+                    key = Gtk.Button(label="Recovery Key…", valign=Gtk.Align.CENTER)
+                    key.connect("clicked", lambda *_: self.show_recovery())
+                    row.add_suffix(key)
                 group.add(row)
             box.append(group)
+            box.append(self.options())
             hacked = Gtk.Button(label="I Think I've Been Hacked", halign=Gtk.Align.CENTER,
                                 css_classes=["pill", "destructive-action"])
             hacked.connect("clicked", lambda *_: self.show_help())
             box.append(hacked)
             self.body.set_child(box)
+
+        def options(self):
+            group = Adw.PreferencesGroup(title="Options")
+            blocking = Adw.SwitchRow(
+                title="Block known malicious websites",
+                subtitle="Uses Quad9, which sees the names of the sites you visit. Turn it off if a hotel or café "
+                         "sign-in page does not open.",
+                active=status.site_blocking_is_on(), sensitive=not status.lab_is_on())
+            blocking.connect("notify::active", self.switch_blocking)
+            group.add(blocking)
+            light = Adw.SwitchRow(title="Light mode", subtitle="Faster on older computers: no animations, and less "
+                                                               "running in the background.",
+                                  active=(status.read(GLib.get_user_config_dir() + "/cys/light-mode") == "on"))
+            light.connect("notify::active", lambda row, _: run(
+                ["/usr/libexec/cys-light-mode", "on" if row.get_active() else "off"]))
+            group.add(light)
+            return group
+
+        def switch_blocking(self, row, _property):
+            wanted = row.get_active()
+            if wanted != status.site_blocking_is_on():
+                run(["pkexec", "/usr/libexec/cys-fix", "site-blocking-on" if wanted else "site-blocking-off"],
+                    lambda _ok: row.set_active(status.site_blocking_is_on()))
+
+        def show_recovery(self):
+            box = self.column()
+            box.append(Gtk.Label(label="A key for the day you forget", wrap=True, css_classes=["title-2"]))
+            box.append(Gtk.Label(
+                label="If you forget your disk passphrase, nobody can recover your files, including us. A recovery key "
+                      "opens the disk instead. Write it on paper and keep it away from this computer.",
+                wrap=True, css_classes=["dim-label"], justify=Gtk.Justification.CENTER))
+            group = Adw.PreferencesGroup()
+            entry = Adw.PasswordEntryRow(title="Your disk passphrase")
+            group.add(entry)
+            box.append(group)
+            make = Gtk.Button(label="Make a Recovery Key", halign=Gtk.Align.CENTER,
+                              css_classes=["pill", "suggested-action"])
+            result = Gtk.Label(wrap=True, selectable=True, css_classes=["title-3", "monospace"],
+                               justify=Gtk.Justification.CENTER)
+
+            def made(process, outcome):
+                _ok, key, problem = process.communicate_utf8_finish(outcome)
+                make.set_sensitive(True)
+                if process.get_successful():
+                    entry.set_text("")
+                    digits = key.strip().split("-")
+                    result.set_text("-".join(digits[:4]) + "\n" + "-".join(digits[4:]))
+                    make.set_visible(False)
+                    group.set_visible(False)
+                    self.toasts.add_toast(Adw.Toast(title="Write this down now. Cys does not keep it."))
+                else:
+                    self.toasts.add_toast(Adw.Toast(title="That is not your disk passphrase"
+                                                    if "wrong-passphrase" in problem else "No key was made"))
+
+            def start(*_):
+                make.set_sensitive(False)
+                process = Gio.Subprocess.new(
+                    ["pkexec", "/usr/libexec/cys-recovery-key"], Gio.SubprocessFlags.STDIN_PIPE |
+                    Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE)
+                process.communicate_utf8_async(entry.get_text() + "\n", None, made)
+            make.connect("clicked", start)
+            entry.connect("entry-activated", start)
+            box.append(make)
+            box.append(result)
+            self.pages.push(self.page("Recovery key", box))
 
         def show_help(self):
             box = self.column()

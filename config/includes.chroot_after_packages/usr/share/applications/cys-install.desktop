@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install Cys
+Comment=Put Cys on this computer
+Exec=/usr/libexec/cys-install
+Icon=cys-install
+Categories=System;
+Keywords=install;setup;disk;

@@ -1,0 +1,32 @@
+#!/bin/sh
+# Turns light mode on or off for the signed-in user: no animations, and no file
+# indexing or app store running in the background. "auto" decides once, from how
+# much memory the computer has.
+set -e
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+mark=$config/cys/light-mode
+store=$config/autostart/org.gnome.Software.desktop
+mkdir -p "$config/cys" "$config/autostart"
+
+case "${1:-}" in
+	auto)
+		[ ! -e "$mark" ] || exit 0
+		memory=$(awk '/^MemTotal/ { print int($2 / 1024) }' /proc/meminfo)
+		if [ "$memory" -lt 5000 ]; then exec "$0" on; fi
+		echo off > "$mark"
+		;;
+	on)
+		gsettings set org.gnome.desktop.interface enable-animations false
+		systemctl --user mask --now localsearch-3.service > /dev/null 2>&1 || true
+		printf '[Desktop Entry]\nType=Application\nName=Software\nHidden=true\n' > "$store"
+		pkill -u "$(id -u)" -f 'gnome-software --gapplication-service' || true
+		echo on > "$mark"
+		;;
+	off)
+		gsettings reset org.gnome.desktop.interface enable-animations
+		systemctl --user unmask localsearch-3.service > /dev/null 2>&1 || true
+		rm -f "$store"
+		echo off > "$mark"
+		;;
+	*) echo "Usage: cys-light-mode on|off|auto" >&2; exit 2 ;;
+esac

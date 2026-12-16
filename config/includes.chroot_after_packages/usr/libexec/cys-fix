@@ -12,5 +12,13 @@ case "${1:-}" in
 	app-limits) systemctl enable --now apparmor.service ;;
 	updates) printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' \
 		> /etc/apt/apt.conf.d/20auto-upgrades ;;
+	site-blocking-on)
+		cp /usr/share/cys/site-blocking.conf /etc/NetworkManager/conf.d/cys-site-blocking.conf
+		systemctl reload NetworkManager ;;
+	site-blocking-off)
+		rm -f /etc/NetworkManager/conf.d/cys-site-blocking.conf
+		systemctl reload NetworkManager ;;
+	time-machine) systemctl enable --now cys-snapshots.timer && systemctl start cys-snapshots.service ;;
+	usb-lock) systemctl enable --now usbguard.service ;;
 	*) echo "cys-fix: unknown action" >&2; exit 2 ;;
 esac

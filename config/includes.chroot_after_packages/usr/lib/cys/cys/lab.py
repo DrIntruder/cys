@@ -17,6 +17,8 @@ REFUSED = Path("/run/cys/virus-lab-refused")
 LOOKUPS = Path("/run/cys/lookups")
 PRACTICE = Path("/usr/share/cys/practice-virus.sh")
 
+# How a program finds the desktop, so that documents can open.
+DESKTOP = ("WAYLAND_DISPLAY", "DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "XDG_CURRENT_DESKTOP")
 CALLS = "execve,open,openat,creat,rename,renameat,renameat2,unlink,unlinkat,connect"
 IGNORED = ("/dev/", "/proc/", "/sys/")
 STARTUP = re.compile(
@@ -26,6 +28,18 @@ STARTUP = re.compile(
 MACHINES = {0x3E: "x86_64", 0x03: "i686", 0xB7: "aarch64", 0x28: "armv7l"}
 NAMES = {"x86_64": "Intel and AMD PCs", "i686": "older 32-bit PCs", "aarch64": "64-bit ARM computers",
          "armv7l": "32-bit ARM devices"}
+
+
+# Files that do harm through the program that opens them.
+OPENERS = {
+    "evince": (".pdf", ".ps", ".eps", ".djvu"),
+    "libreoffice": (".doc", ".docx", ".docm", ".odt", ".rtf", ".xls", ".xlsx", ".xlsm", ".ods", ".csv", ".ppt", ".pptx", ".pptm", ".odp"),
+    "firefox-esr": (".html", ".htm", ".svg", ".xhtml"),
+    "vlc": (".mp4", ".mkv", ".avi", ".mov", ".mp3", ".wav", ".m3u", ".webm"),
+}
+# What those programs write for themselves each time they start.
+OWN_FILES = re.compile(r"/\.(cache|mozilla)/|/\.config/(libreoffice|evince|vlc|dconf|pulse|fontconfig|ibus)/"
+                       r"|/\.local/(share/(recently-used|gvfs-metadata|vlc)|state/)|^/(tmp|run|var/tmp)/|/\.~lock\.")
 
 
 class CannotRun(Exception):
@@ -91,8 +105,11 @@ def command_for(path):
         return ["bash", str(path)]
     if suffix == ".py":
         return ["python3", str(path)]
-    raise CannotRun("The Virus Lab can run Linux programs, scripts, .deb packages and AppImages. "
-                    "Open other files yourself and watch what happens.")
+    for program, endings in OPENERS.items():
+        if suffix in endings:
+            return [program, str(path)]
+    raise CannotRun("The Virus Lab can run Linux programs, scripts, .deb packages and AppImages, and open documents, "
+                    "web pages and videos. It does not know this kind of file.")
 
 
 def read_trace(lines, start, ignore=()):
@@ -161,7 +178,8 @@ def run(path, seconds=60, on_start=None):
         process = subprocess.Popen(
             ["sudo", "-n", "timeout", "--kill-after=3", str(seconds), "strace", "-f", "-qq", "-s", "4096",
              "-e", f"trace={CALLS}", "-e", "signal=none", "-o", str(trace), "-u", user,
-             "-E", f"HOME={Path.home()}", "-E", f"USER={user}", "-E", f"LOGNAME={user}", *command],
+             "-E", f"HOME={Path.home()}", "-E", f"USER={user}", "-E", f"LOGNAME={user}",
+             *[part for name in DESKTOP if name in os.environ for part in ("-E", f"{name}={os.environ[name]}")], *command],
             cwd=sample.parent, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             start_new_session=True)
         if on_start:
@@ -172,6 +190,10 @@ def run(path, seconds=60, on_start=None):
         names = LOOKUPS.read_text().splitlines()[lookups_before:] if LOOKUPS.exists() else []
 
     seen = read_trace(lines, str(sample.parent), ignore=(str(sample),))
+    if command[0] in OPENERS:
+        seen["changed"] = [file for file in seen["changed"] if not OWN_FILES.search(file)]
+        seen["deleted"] = [file for file in seen["deleted"] if not OWN_FILES.search(file)]
+        seen["programs"] = [program for program in seen["programs"] if command[0].split("-")[0] not in program]
     report = Report(path.name, stopped=status in (124, 137))
     report.changed, report.deleted = seen["changed"], seen["deleted"]
     report.programs = [program for program in seen["programs"] if program != str(sample)]

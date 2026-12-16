@@ -1,0 +1,16 @@
+#!/bin/sh
+# Opens the installer from the live system.
+set -e
+say() {
+	gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
+		--method org.freedesktop.Notifications.Notify Cys 0 cys "$1" "$2" "[]" "{}" 15000 > /dev/null
+}
+if [ -e /run/cys/virus-lab-on ]; then
+	say "Cys cannot be installed from the Virus Lab" "Restart and choose Start CYS Linux first."
+	exit 1
+fi
+if [ ! -d /sys/firmware/efi ]; then
+	say "This computer did not start in UEFI mode" "Turn on UEFI (or EFI) in the computer's or virtual machine's settings, then try again."
+	exit 1
+fi
+exec sudo --preserve-env=DISPLAY,XAUTHORITY env QT_QPA_PLATFORM=xcb calamares

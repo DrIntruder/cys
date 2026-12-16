@@ -1,0 +1,146 @@
+#!/usr/bin/python3
+"""File Time Machine: bring back an earlier version of a file or folder."""
+import sys
+import threading
+from datetime import datetime
+from pathlib import Path
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+
+sys.path.insert(0, "/usr/lib/cys")
+from cys import snapshots  # noqa: E402
+
+
+def ago(made, now=None):
+    """When a version is from, as people say it."""
+    days = ((now or datetime.now()).date() - made.date()).days
+    clock = made.strftime("%H:%M")
+    return {0: f"Today at {clock}", 1: f"Yesterday at {clock}"}.get(days) or made.strftime("%A %-d %B at ") + clock
+
+
+class Window(Adw.ApplicationWindow):
+    def __init__(self, app, path=None):
+        super().__init__(application=app, title="File Time Machine", default_width=620, default_height=640)
+        self.body = Adw.Bin()
+        self.toasts = Adw.ToastOverlay(child=self.body)
+        view = Adw.ToolbarView(content=self.toasts)
+        header = Adw.HeaderBar()
+        view.add_top_bar(header)
+        self.set_content(view)
+        self.show_start()
+        if path and snapshots.names(snapshots.HOME):
+            self.look(Path(path).absolute())
+
+    def button(self, label, action, *styles):
+        widget = Gtk.Button(label=label, halign=Gtk.Align.CENTER, css_classes=["pill", *styles])
+        widget.connect("clicked", lambda *_: action())
+        return widget
+
+    def show_start(self):
+        page = Adw.StatusPage(icon_name="cys-time-machine", title="Go back in time")
+        if not snapshots.names(snapshots.HOME):
+            page.set_description("Cys starts keeping earlier versions of your files within an hour of being installed. "
+                                 "There are none yet.")
+        else:
+            page.set_description("Cys keeps earlier versions of your files: every hour for a day, every day for a week "
+                                 "and every week for a month.")
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            box.append(self.button("Choose a File…", lambda: self.choose("open"), "suggested-action"))
+            box.append(self.button("Choose a Folder…", lambda: self.choose("select_folder")))
+            box.append(self.button("Find a Deleted File…", self.browse_old))
+            page.set_child(box)
+        self.body.set_child(page)
+
+    def choose(self, kind):
+        dialog = Gtk.FileDialog(title="What do you want to bring back?",
+                                initial_folder=Gio.File.new_for_path(str(Path.home())))
+
+        def chosen(dialog, result):
+            try:
+                file = getattr(dialog, f"{kind}_finish")(result)
+            except GLib.Error:
+                return  # the person closed the file chooser
+            self.look(Path(file.get_path()))
+        getattr(dialog, kind)(self, None, chosen)
+
+    def browse_old(self):
+        """A deleted file is only visible inside an earlier version of the home folder."""
+        newest = snapshots.names(snapshots.HOME)[0]
+        inside = snapshots.HOME / newest / Path.home().relative_to("/home")
+        dialog = Gtk.FileDialog(title=f"Your files as they were {ago(snapshots.when(newest)).lower()}",
+                                initial_folder=Gio.File.new_for_path(str(inside)))
+
+        def chosen(dialog, result):
+            try:
+                path = Path(dialog.open_finish(result).get_path())
+                self.look(Path("/home") / path.relative_to(snapshots.HOME).relative_to(
+                    path.relative_to(snapshots.HOME).parts[0]))
+            except (GLib.Error, ValueError, IndexError):
+                return
+        dialog.open(self, None, chosen)
+
+    def look(self, path):
+        def work():
+            try:
+                found = snapshots.versions(path)
+            except ValueError:  # outside the personal folders
+                found = None
+            GLib.idle_add(self.show_versions, path, found)
+        threading.Thread(target=work, daemon=True).start()
+
+    def show_versions(self, path, found):
+        if not found:
+            self.body.set_child(Adw.StatusPage(
+                icon_name="cys-time-machine", title=f"No earlier versions of {path.name}",
+                description="Cys keeps versions of files in your home folder." if found is None else
+                "It may be new, or it may have stayed the same since before Cys started keeping versions.",
+                child=self.button("Back", self.show_start)))
+            return
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, margin_top=24, margin_bottom=24,
+                      margin_start=12, margin_end=12)
+        box.append(Gtk.Label(label=path.name, wrap=True, css_classes=["title-1"]))
+        box.append(Gtk.Label(label="Your present version is kept too, so you can always change your mind.", wrap=True,
+                             css_classes=["dim-label"]))
+        group = Adw.PreferencesGroup()
+        for made, old in found:
+            size = "Folder" if old.is_dir() else GLib.format_size(old.lstat().st_size)
+            row = Adw.ActionRow(title=ago(made), subtitle=size)
+            if not old.is_dir():
+                look = Gtk.Button(label="Look", valign=Gtk.Align.CENTER, css_classes=["flat"])
+                look.connect("clicked", lambda _b, old=old: Gtk.FileLauncher.new(
+                    Gio.File.new_for_path(str(old))).launch(self, None, None))
+                row.add_suffix(look)
+            bring = Gtk.Button(label="Bring Back", valign=Gtk.Align.CENTER, css_classes=["suggested-action"])
+            bring.connect("clicked", lambda _b, old=old: self.bring_back(old, path))
+            row.add_suffix(bring)
+            group.add(row)
+        box.append(group)
+        box.append(self.button("Choose Something Else", self.show_start))
+        self.body.set_child(Gtk.ScrolledWindow(child=Adw.Clamp(child=box, maximum_size=580)))
+
+    def bring_back(self, old, path):
+        try:
+            snapshots.restore(old, path)
+        except OSError as error:
+            self.toasts.add_toast(Adw.Toast(title=f"That did not work: {error.strerror}"))
+            return
+        toast = Adw.Toast(title=f"{path.name} is back", button_label="Show")
+        toast.connect("button-clicked", lambda *_: Gtk.FileLauncher.new(
+            Gio.File.new_for_path(str(path))).open_containing_folder(self, None, None))
+        self.toasts.add_toast(toast)
+        self.look(path)
+
+
+def main():
+    app = Adw.Application(application_id="linux.cys.TimeMachine", flags=Gio.ApplicationFlags.NON_UNIQUE)
+    path = sys.argv[1] if len(sys.argv) > 1 else None
+    app.connect("activate", lambda app: Window(app, path).present())
+    return app.run([])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

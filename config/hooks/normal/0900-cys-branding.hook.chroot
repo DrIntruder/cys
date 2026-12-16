@@ -39,7 +39,12 @@ BASHRC
 sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf
 grep -qx 'ENABLED=yes' /etc/ufw/ufw.conf
 /usr/libexec/cys-fix updates
-systemctl enable ufw.service apparmor.service cys-virus-lab.service cys-fake-dns.service
+systemctl enable ufw.service apparmor.service cys-virus-lab.service cys-fake-dns.service \
+	cys-snapshots.timer usbguard.service
+# Out of the box USBGuard refuses every device, keyboards included. Cys only
+# wants it to refuse new ones while the screen is locked, which GNOME asks it to.
+sed -i -E -e 's/^(ImplicitPolicyTarget|PresentDevicePolicy|PresentControllerPolicy|InsertedDevicePolicy)=.*/\1=allow/' \
+	-e 's/^InsertedDevicePolicy=.*/InsertedDevicePolicy=apply-policy/' /etc/usbguard/usbguard-daemon.conf
 
 dconf update
 gtk-update-icon-cache --force --quiet /usr/share/icons/hicolor

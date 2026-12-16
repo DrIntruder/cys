@@ -2,7 +2,7 @@ name: Build Cys
 
 on:
   push:
-    branches: [main]
+    branches: [main, next]
     paths-ignore: ["**.md"]
   pull_request:
   workflow_dispatch:

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Cys light mode
+Exec=/usr/libexec/cys-light-mode auto
+NoDisplay=true
+OnlyShowIn=GNOME;

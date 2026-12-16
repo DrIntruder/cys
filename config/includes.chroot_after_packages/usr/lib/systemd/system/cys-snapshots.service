@@ -1,0 +1,9 @@
+[Unit]
+Description=Keep an earlier version of personal files
+ConditionPathIsDirectory=/.snapshots/home
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/cys-snapshots home
+Nice=10
+IOSchedulingClass=idle

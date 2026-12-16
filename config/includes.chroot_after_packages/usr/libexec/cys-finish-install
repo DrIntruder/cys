@@ -1,0 +1,33 @@
+#!/bin/sh
+# The installer runs this inside the new system, as its last step.
+set -eu
+export DEBIAN_FRONTEND=noninteractive PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+# Open the encrypted disk early in start-up, and let SSDs reclaim deleted space.
+if grep -q '^luks-' /etc/crypttab; then
+	sed -i -E 's/^(luks-[^[:space:]]+)[[:space:]]+([^[:space:]]+).*/\1 \2 none luks,initramfs,discard/' /etc/crypttab
+fi
+
+# These only make sense in the live system.
+rm -f /usr/share/applications/cys-install.desktop
+
+chmod 0755 /.snapshots
+/usr/libexec/cys-snapshots setup
+
+mkdir -p /boot/grub
+cp /usr/share/cys/boot-menu.png /boot/grub/cys.png
+update-initramfs -u -k all
+
+# The signed GRUB only looks for its settings in EFI/debian. The second copy is
+# for computers that forget their start-up entries.
+case $(dpkg --print-architecture) in
+	amd64) target=x86_64-efi package=grub-efi-amd64 ;;
+	arm64) target=arm64-efi package=grub-efi-arm64 ;;
+esac
+echo "$package grub2/force_efi_extra_removable boolean true" | debconf-set-selections
+grub-install --target="$target" --efi-directory=/boot/efi --bootloader-id=debian \
+	--uefi-secure-boot --force-extra-removable
+update-grub
+
+# A first point to go back to.
+/usr/libexec/cys-snapshots before-update

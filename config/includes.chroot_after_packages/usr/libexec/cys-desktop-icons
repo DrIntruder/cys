@@ -16,6 +16,9 @@ shortcut() {
 	gio set "$file" metadata::trusted true
 }
 
+if grep -qw boot=live /proc/cmdline && [ ! -e /run/cys/virus-lab-on ]; then
+	shortcut "Install Cys" cys-install "/usr/libexec/cys-install"
+fi
 shortcut "Computer" cys-computer "nautilus computer:///"
 shortcut "Cys Store" cys-store "gnome-software"
 shortcut "Documents" folder-documents "nautilus $(xdg-user-dir DOCUMENTS)"
