@@ -61,11 +61,20 @@ PROTECTED = [
 
 
 def pause(seconds):
-    time.sleep(seconds * slow)
+    """Wait, looking at the screen now and then.
+
+    QEMU's ARM machine can stop answering when its screen is left alone for long.
+    """
+    end = time.monotonic() + seconds * slow
+    while (left := end - time.monotonic()) > 0:
+        time.sleep(min(left, 5))
+        if left > 5 and Computer.running:
+            Computer.running.screenshot()
 
 
 class Computer(Machine):
     """A machine with a disk, a mouse and UEFI."""
+    running = None
 
     def __init__(self, architecture, arguments, workdir, disk, variables, secure=False):
         platform = dict(PLATFORMS[architecture])
@@ -84,6 +93,16 @@ class Computer(Machine):
             "-drive", f"if=none,id=disk,file={disk},format=qcow2,cache=unsafe",
             "-device", "virtio-blk-pci,drive=disk", "-serial", f"unix:{self.serial},server=on,wait=off",
             *arguments], workdir)
+
+    def __enter__(self):
+        super().__enter__()
+        self.qmp.settimeout(300)  # fail rather than wait for ever
+        Computer.running = self
+        return self
+
+    def __exit__(self, *details):
+        Computer.running = None
+        super().__exit__(*details)
 
     def click(self, x, y):
         self.command_qmp("input-send-event", events=[
