@@ -5,6 +5,7 @@ on:
 permissions: { contents: read, actions: read }
 jobs:
   try:
+    strategy: { fail-fast: false, matrix: { what: [install, desktop] } }
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 200
     env: { GH_TOKEN: "${{ github.token }}" }
@@ -18,4 +19,4 @@ jobs:
       - run: |
           mkdir www; cp lab/guest.sh www/; cp config/hooks/normal/0900-cys-branding.hook.chroot www/hook; tar cf www/files.tar -C config/includes.chroot_after_packages .
           (cd www && python3 -m http.server 8000 >/dev/null 2>&1 &)
-          python3 lab/lab.py iso/*.iso
+          python3 lab/lab.py iso/*.iso ${{ matrix.what }}
