@@ -105,3 +105,13 @@ def test_the_passphrase_question_hides_the_disk_code(tmp_path):
     functions.write_text('keyscriptarg="Please unlock disk $CRYPTTAB_NAME: "\n')
     subprocess.run([IMAGE / "etc/initramfs-tools/hooks/cys"], env={"DESTDIR": str(tmp_path), "PATH": "/usr/bin:/bin"}, check=True)
     assert functions.read_text() == 'keyscriptarg="Type your disk passphrase to start: "\n'
+
+
+def test_the_installer_waits_for_slow_disks():
+    import yaml
+    settings = yaml.safe_load((IMAGE / "etc/calamares/settings.conf").read_text())
+    steps = next(phase["exec"] for phase in settings["sequence"] if "exec" in phase)
+    assert "umount" not in steps and steps[-1] == "shellprocess@unmount"
+    for instance in settings["instances"]:
+        job = yaml.safe_load((IMAGE / "etc/calamares/modules" / instance["config"]).read_text())
+        assert job["timeout"] >= 900
