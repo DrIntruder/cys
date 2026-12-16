@@ -14,7 +14,7 @@ virtual machine, but it has had little use on real computers. Keep a copy of any
 | Update rollback | Choose **Go back to before an update** in the start-up menu if an update breaks something |
 | File Time Machine | Brings back earlier versions of your files |
 | Scam guard | Asks before a pasted terminal command that looks like a common scam |
-| USB lock | Refuses new USB drives while the screen is locked. Keyboards and mice still work |
+| USB lock | Refuses new USB drives while the screen is locked. Keyboards and mice still work. It does not cover the sign-in screen before anyone has signed in |
 | Site blocking | Looks up websites through Quad9, which refuses known malicious ones |
 | Firewall, AppArmor and automatic security updates | On from the start |
 | Password manager and ad blocker | KeePassXC and uBlock Origin, already set up in Firefox |

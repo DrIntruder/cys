@@ -209,11 +209,20 @@ def unlock(machine, shell, output, name, timeout):
 def sign_in(machine, shell, timeout):
     run_checks(shell, [("the sign-in screen appeared", "pgrep -u Debian-gdm gnome-shell")], timeout)
     pause(10)
-    machine.press("ret")
-    pause(3)
-    machine.write(PASSWORD)
-    machine.press("ret")
-    pause(15)
+    for _ in range(4):
+        # On a slow machine the screen may have gone dark: the first key only wakes
+        # it. Escape then goes back to the list of people, whatever was typed before.
+        machine.press("esc")
+        pause(2)
+        machine.press("esc")
+        pause(1)
+        machine.press("ret")
+        pause(3)
+        machine.write(PASSWORD)
+        machine.press("ret")
+        pause(15)
+        if shell.run(INSTALLED[0][1])[0] == 0:
+            return
 
 
 def check_installed(architecture, work, disk, variables, output, timeout):
