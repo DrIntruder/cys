@@ -34,7 +34,7 @@ INSTALLED = [
      "unattended-upgrade --dry-run --debug 2>&1 | grep 'Debian-Security'"),
     ("the installer and live system are gone", "! command -v calamares && ! dpkg -s live-boot 2>/dev/null | grep -w installed"),
     ("nobody is administrator without a password", f"! runuser -u {USER} -- sudo -n true"),
-    ("dates are in the chosen language", "cat /etc/default/locale; ! grep LC_ /etc/default/locale && grep LANG=en_US /etc/default/locale"),
+    ("dates are in the chosen language", "cat /etc/default/locale; ! grep -v en_US /etc/default/locale && grep LANG=en_US /etc/default/locale"),
     ("the start-up screen is Cys's own",
      "mkdir -p /tmp/start && unmkinitramfs /boot/initrd.img-$(uname -r) /tmp/start && "
      "cmp $(find /tmp/start -path '*themes/cys/watermark.png') /usr/share/plymouth/themes/cys/watermark.png && "
@@ -111,7 +111,7 @@ def install(architecture, iso, work, disk, variables, output, timeout):
     options = f"boot=live components username={USER} user-fullname={USER} hostname=cys timezone=Indian/Mauritius"
     with Computer(architecture, [*disc(iso), "-kernel", str(kernel), "-initrd", str(initrd), "-append",
                    f"{options} systemd.debug_shell={PLATFORMS[architecture]['serial']}"], work, disk, variables) as machine:
-        shell = SerialShell(machine.connect(machine.serial))
+        shell = SerialShell(machine.connect(machine.serial), architecture == "arm64")
         if not shell.wait_ready(timeout) or run_checks(shell, INSTALLED[:1], timeout):
             return "the live system did not start"
         pause(15)
@@ -205,7 +205,7 @@ def check_installed(architecture, work, disk, variables, output, timeout):
             problems.append(name)
 
     with Computer(architecture, [], work, disk, variables, secure=architecture == "amd64") as machine:
-        shell = SerialShell(machine.connect(machine.serial))
+        shell = SerialShell(machine.connect(machine.serial), architecture == "arm64")
         try:
             print("Starting the installed system:", flush=True)
             if not unlock(machine, shell, output, "start", timeout):

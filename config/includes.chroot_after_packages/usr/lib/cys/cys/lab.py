@@ -38,8 +38,11 @@ OPENERS = {
     "vlc": (".mp4", ".mkv", ".avi", ".mov", ".mp3", ".wav", ".m3u", ".webm"),
 }
 # What those programs write for themselves each time they start.
-OWN_FILES = re.compile(r"/\.(cache|mozilla)/|/\.config/(libreoffice|evince|vlc|dconf|pulse|fontconfig|ibus)/"
+OWN_FILES = re.compile(r"/\.(cache|mozilla)/|/\.config/(mozilla|libreoffice|evince|vlc|dconf|pulse|fontconfig|ibus)/"
                        r"|/\.local/(share/(recently-used|gvfs-metadata|vlc)|state/)|^/(tmp|run|var/tmp)/|/\.~lock\.")
+
+# Firefox contacts its maker each time it starts, whatever page it opens.
+OWN_CONTACTS = re.compile(r"(^|\.)(mozilla\.(com|org|net)|firefox\.com)$")
 
 
 class CannotRun(Exception):
@@ -194,6 +197,7 @@ def run(path, seconds=60, on_start=None):
         seen["changed"] = [file for file in seen["changed"] if not OWN_FILES.search(file)]
         seen["deleted"] = [file for file in seen["deleted"] if not OWN_FILES.search(file)]
         seen["programs"] = [program for program in seen["programs"] if command[0].split("-")[0] not in program]
+        names = [name for name in names if not OWN_CONTACTS.search(name)]
     report = Report(path.name, stopped=status in (124, 137))
     report.changed, report.deleted = seen["changed"], seen["deleted"]
     report.programs = [program for program in seen["programs"] if program != str(sample)]

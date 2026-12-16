@@ -77,8 +77,10 @@ CHECKS = [
 class SerialShell:
     """Runs commands in a root shell reached through a socket."""
 
-    def __init__(self, sock):
+    def __init__(self, sock, wait_for_prompt=False):
         self.sock = sock
+        # QEMU's ARM serial port stops listening if it is written to too early.
+        self.wait_for_prompt = wait_for_prompt
         self.count = 0
 
     def _read_until(self, pattern, timeout):
@@ -100,6 +102,8 @@ class SerialShell:
     def wait_ready(self, timeout):
         """Wait for the shell. The sum proves a shell answered, not an echo."""
         deadline = time.monotonic() + timeout
+        if self.wait_for_prompt and not self._read_until(r"# ", timeout):
+            return False
         while time.monotonic() < deadline:
             try:
                 # The new line first ends whatever an earlier attempt left half sent.
@@ -122,13 +126,13 @@ class SerialShell:
         return int(match.group(2)), match.group(1).replace("\r", "").strip()
 
 
-def run_checks(shell, checks, timeout, pause=5):
+def run_checks(shell, checks, timeout, pause=5, limit=200):
     """Repeat the failing checks until they pass or time runs out. Return what still fails."""
     deadline, remaining = time.monotonic() + timeout, list(checks)
     while True:
         failed = []
         for name, command in remaining:
-            status, output = shell.run(command, 200)
+            status, output = shell.run(command, limit)
             if status == 0:
                 print(f"  ok      {name}", flush=True)
             else:
@@ -247,7 +251,7 @@ LAB_CHECKS = [
      "grep -q practice-virus.example /tmp/report && grep -q 203.0.113.66 /tmp/report && grep -q 'Deleted 6 files' /tmp/report"),
     ("a web page is opened and watched",
      "echo '<img src=http://hidden-in-the-page.example/a.png>' > /tmp/invoice.html; "
-     f"{OPEN} /tmp/invoice.html --seconds 100 > /tmp/report; cat /tmp/report; grep -q hidden-in-the-page.example /tmp/report"),
+     f"{OPEN} /tmp/invoice.html --seconds 100 > /tmp/report; cat /tmp/report; grep -q hidden-in-the-page.example /tmp/report && ! grep -q mozilla /tmp/report"),
     ("a document is opened and watched",
      "printf 'a,b\\n1,2\\n' > /tmp/prices.csv; "
      f"{OPEN} /tmp/prices.csv --seconds 60 > /tmp/report; cat /tmp/report; grep -q '\"stopped\": true' /tmp/report"),
@@ -275,11 +279,15 @@ def check_system(platform, iso, output, timeout, name="system", checks=CHECKS, o
                      f"systemd.debug_shell={platform['serial']} {options}",
                      "-serial", f"unix:{serial},server=on,wait=off"]
         with Machine(platform, arguments, work) as machine:
-            shell = SerialShell(machine.connect(serial))
+            shell = SerialShell(machine.connect(serial), platform["serial"] == "ttyAMA0")
             try:
                 if not shell.wait_ready(timeout):
                     return ["the system did not start"]
-                failed = run_checks(shell, checks, timeout)
+                if "-enable-kvm" in machine.command:
+                    failed = run_checks(shell, checks, timeout)
+                else:  # programs take several times longer to open
+                    checks = [(title, command.replace("--seconds 100", "--seconds 600")) for title, command in checks]
+                    failed = run_checks(shell, checks, timeout, limit=800)
                 for name, details in failed:
                     print(f"  FAILED  {name}\n{details}", flush=True)
                 _, units = shell.run("systemctl --failed --no-legend --plain")
