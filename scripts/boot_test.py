@@ -168,6 +168,7 @@ class Machine:
     def __init__(self, platform, arguments, workdir):
         self.workdir = Path(workdir)
         self.qmp_path = self.workdir / "qmp.sock"
+        self.qmp_path.unlink(missing_ok=True)
         self.command = [*platform["qemu"], "-m", "4096", "-smp", "4", *accelerator(platform),
                         "-display", "none", "-nic", "user",
                         "-qmp", f"unix:{self.qmp_path},server=on,wait=off", *arguments]

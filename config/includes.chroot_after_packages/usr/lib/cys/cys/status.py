@@ -98,6 +98,8 @@ def usb_lock():
     """GNOME asks USBGuard to refuse new USB devices while the screen is locked."""
     wanted = output("gsettings", "get", "org.gnome.desktop.privacy", "usb-protection")
     service = output("systemctl", "show", "-P", "ActiveState", "usbguard")
+    if not Path("/sys/bus/usb/devices/usb1").exists():
+        return Check("USB lock", OK, "This computer has no USB")
     if wanted is None or service is None:
         return Check("USB lock", UNKNOWN, "Cys could not check the USB lock")
     if wanted == "true" and service == "active":

@@ -8,6 +8,13 @@ if grep -q '^luks-' /etc/crypttab; then
 	sed -i -E 's/^(luks-[^[:space:]]+)[[:space:]]+([^[:space:]]+).*/\1 \2 none luks,initramfs,discard/' /etc/crypttab
 fi
 
+# The installer picks a date format from the place on the map, which for
+# Mauritius is Creole. Keep it in the language the person chose.
+language=$(sed -n 's/^LANG=//p' /etc/locale.conf | head -n 1)
+if [ -n "$language" ]; then
+	printf 'LANG=%s\n' "$language" | tee /etc/locale.conf > /etc/default/locale
+fi
+
 # These only make sense in the live system.
 rm -f /usr/share/applications/cys-install.desktop
 
