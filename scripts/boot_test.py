@@ -17,6 +17,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -75,30 +76,49 @@ CHECKS = [
 
 
 class SerialShell:
-    """Runs commands in a root shell reached through a socket."""
+    """Runs commands in a root shell reached through a socket.
+
+    A thread reads all the time. QEMU's ARM machine stops completely when nobody
+    reads what the system writes to its serial port.
+    """
 
     def __init__(self, sock, wait_for_prompt=False):
         self.sock = sock
-        # QEMU's ARM serial port stops listening if it is written to too early.
-        self.wait_for_prompt = wait_for_prompt
+        self.wait_for_prompt = wait_for_prompt  # ARM can miss what is typed before the shell is there
         self.prompt_seen = False
         self.count = 0
+        self.data, self.closed, self.changed = "", False, threading.Condition()
+        sock.settimeout(None)
+        threading.Thread(target=self._read, daemon=True).start()
 
-    def _read_until(self, pattern, timeout):
-        self.sock.settimeout(1)
-        deadline, data = time.monotonic() + timeout, ""
-        while time.monotonic() < deadline:
+    def _read(self):
+        while True:
             try:
                 chunk = self.sock.recv(65536)
-            except TimeoutError:
-                continue
+            except OSError:
+                chunk = b""
+            with self.changed:
+                self.data += chunk.decode(errors="replace")
+                self.closed = not chunk
+                self.changed.notify_all()
             if not chunk:
-                raise ConnectionError("the virtual machine closed the serial port")
-            data += chunk.decode(errors="replace")
-            match = re.search(pattern, data, re.S)
-            if match:
-                return match
-        return None
+                return
+
+    def _read_until(self, pattern, timeout):
+        """Wait for a pattern, and forget what came before its end."""
+        deadline = time.monotonic() + timeout
+        with self.changed:
+            while True:
+                match = re.search(pattern, self.data, re.S)
+                if match:
+                    self.data = self.data[match.end():]
+                    return match
+                if self.closed:
+                    raise ConnectionError("the virtual machine closed the serial port")
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    return None
+                self.changed.wait(left)
 
     def wait_ready(self, timeout):
         """Wait for the shell. The sum proves a shell answered, not an echo."""
@@ -109,11 +129,7 @@ class SerialShell:
             self.prompt_seen = True
             deadline += 30
         while time.monotonic() < deadline:
-            try:
-                # The new line first ends whatever an earlier attempt left half sent.
-                self.sock.sendall(b"\nstty -echo; PS1=; PS2=; echo ready-$((40+2))\n")
-            except TimeoutError:
-                pass  # a slow machine is not reading its serial port yet
+            self.sock.sendall(b"stty -echo; PS1=; PS2=; echo ready-$((40+2))\n")
             if self._read_until(r"ready-42", 5):
                 return True
         return False
@@ -280,7 +296,7 @@ def check_system(platform, iso, output, timeout, name="system", checks=CHECKS, o
         serial = Path(work) / "serial.sock"
         arguments = [*disc(iso), "-kernel", str(kernel), "-initrd", str(initrd), "-append",
                      f"boot=live components username={USER} user-fullname={USER} hostname=cys "
-                     f"systemd.debug_shell={platform['serial']} {options}",
+                     f"console=tty0 systemd.debug_shell={platform['serial']} {options}",
                      "-serial", f"unix:{serial},server=on,wait=off"]
         with Machine(platform, arguments, work) as machine:
             shell = SerialShell(machine.connect(serial), platform["serial"] == "ttyAMA0")

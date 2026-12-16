@@ -61,20 +61,11 @@ PROTECTED = [
 
 
 def pause(seconds):
-    """Wait, looking at the screen now and then.
-
-    QEMU's ARM machine can stop answering when its screen is left alone for long.
-    """
-    end = time.monotonic() + seconds * slow
-    while (left := end - time.monotonic()) > 0:
-        time.sleep(min(left, 5))
-        if left > 5 and Computer.running:
-            Computer.running.screenshot()
+    time.sleep(seconds * slow)
 
 
 class Computer(Machine):
     """A machine with a disk, a mouse and UEFI."""
-    running = None
 
     def __init__(self, architecture, arguments, workdir, disk, variables, secure=False):
         platform = dict(PLATFORMS[architecture])
@@ -93,16 +84,6 @@ class Computer(Machine):
             "-drive", f"if=none,id=disk,file={disk},format=qcow2,cache=unsafe",
             "-device", "virtio-blk-pci,drive=disk", "-serial", f"unix:{self.serial},server=on,wait=off",
             *arguments], workdir)
-
-    def __enter__(self):
-        super().__enter__()
-        self.qmp.settimeout(300)  # fail rather than wait for ever
-        Computer.running = self
-        return self
-
-    def __exit__(self, *details):
-        Computer.running = None
-        super().__exit__(*details)
 
     def click(self, x, y):
         self.command_qmp("input-send-event", events=[
@@ -129,7 +110,7 @@ def install(architecture, iso, work, disk, variables, output, timeout):
     kernel, initrd = extract_kernel(iso, work / "live")
     options = f"boot=live components username={USER} user-fullname={USER} hostname=cys timezone=Indian/Mauritius"
     with Computer(architecture, [*disc(iso), "-kernel", str(kernel), "-initrd", str(initrd), "-append",
-                   f"{options} systemd.debug_shell={PLATFORMS[architecture]['serial']}"], work, disk, variables) as machine:
+                   f"{options} console=tty0 systemd.debug_shell={PLATFORMS[architecture]['serial']}"], work, disk, variables) as machine:
         shell = SerialShell(machine.connect(machine.serial), architecture == "arm64")
         if not shell.wait_ready(timeout) or run_checks(shell, INSTALLED[:1], timeout):
             return "the live system did not start"
@@ -183,8 +164,9 @@ def install(architecture, iso, work, disk, variables, output, timeout):
         # Only for this test: a root shell on the serial port of the installed system.
         status, details = shell.run(
             "set -x; mkdir -p /target && mount -o subvol=@ /dev/mapper/luks-* /target && mount /dev/vda2 /target/boot && "
-            f"mount /dev/vda1 /target/boot/efi && console={PLATFORMS[architecture]['serial']} && echo GRUB_CMDLINE_LINUX=systemd.debug_shell=$console "
-            "> /target/etc/default/grub.d/zz-test.cfg && sed -i \"/^\\tlinux/s/\\$/ systemd.debug_shell=$console/\" "
+            f"mount /dev/vda1 /target/boot/efi && console={PLATFORMS[architecture]['serial']} && "
+            "printf 'GRUB_CMDLINE_LINUX=\"console=tty0 systemd.debug_shell=%s\"\\n' $console "
+            "> /target/etc/default/grub.d/zz-test.cfg && sed -i \"/^\\tlinux/s/\\$/ console=tty0 systemd.debug_shell=$console/\" "
             "/target/boot/grub/grub.cfg; echo $?; cat /target/etc/fstab /target/etc/crypttab /target/etc/default/locale; "
             "find /target/boot/efi -type f; sed -n '/09_cys ###/,/END.*09_cys/p' /target/boot/grub/grub.cfg; "
             "umount -R /target && sync", 60)
