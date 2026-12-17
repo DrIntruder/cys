@@ -137,8 +137,18 @@ def install(architecture, iso, work, disk, variables, output, timeout):
         def page(name):
             pause(3)
             machine.screenshot().save(output / f"install-{name}.png")
+        log = "/root/.cache/calamares/session.log"
+
+        def said(words, seconds):
+            """Wait for the installer's own log, because an emulated Mac can be very slow."""
+            return shell.run(f"(for i in $(seq {seconds}); do grep -q '{words}' {log} && exit 0; sleep 1; done; exit 1)", seconds + 30)[0] == 0
+
+        # A slow machine's screen can go to sleep before the installer opens.
+        shell.run(f"{DESKTOP} gsettings set org.gnome.desktop.session idle-delay 0")
+        machine.press("esc")
         shell.run(f"X=$(ls /run/user/1000/.mutter-Xwaylandauth* | head -1); {DESKTOP} XAUTHORITY=$X "
                   "setsid -f sh -c '/usr/libexec/cys-install > /tmp/install.log 2>&1'")
+        said("All requirements have been checked", 300)
         pause(12)
         page("1-welcome")
         machine.combo("alt", "n")
@@ -146,8 +156,11 @@ def install(architecture, iso, work, disk, variables, output, timeout):
         machine.combo("alt", "n")
         page("3-keyboard")
         machine.combo("alt", "n")
-        pause(3)
-        machine.click(316, 177)  # erase disk
+        for _ in range(8):
+            pause(3)
+            machine.click(316, 177)  # erase disk
+            if said('InstallChoice Config::[^N]', 5):
+                break
         pause(1)
         for field in (555, 780):
             machine.click(field, 498)
@@ -169,7 +182,7 @@ def install(architecture, iso, work, disk, variables, output, timeout):
         machine.combo("alt", "i")
         pause(2)
         machine.combo("alt", "i")
-        log, deadline = "/root/.cache/calamares/session.log", time.monotonic() + timeout * 3
+        deadline = time.monotonic() + timeout * 3
         while time.monotonic() < deadline:
             pause(10)
             if shell.run(f"grep -E 'completion: (succeeded|failed)|Installation failed' {log}")[0] == 0:
