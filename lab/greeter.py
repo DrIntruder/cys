@@ -16,7 +16,8 @@ with b.Machine(p, [*b.disc(iso), "-m", "6000", "-device", "qemu-xhci,id=x", "-ke
         (w / f"{name}.img").write_bytes(bytes(1 << 20))
         m.command_qmp("blockdev-add", driver="raw", **{"node-name": name, "file": {"driver": "file", "filename": str(w / f"{name}.img")}})
         m.command_qmp("device_add", driver="usb-storage", drive=name, id=f"{name}-s"); time.sleep(5)
-    plug("early"); m.command_qmp("device_add", driver="usb-kbd", id="kb"); time.sleep(5)
+    plug("early"); m.command_qmp("device_add", driver="usb-kbd", id="kb")
+    r("for i in $(seq 1 40); do usbguard list-devices --allowed | grep -q 'USB Keyboard' && echo allowed after $i half seconds && break; sleep .5; done; usbguard list-devices | cut -c1-90")
     L = "usbguard list-devices | cut -c1-90; ls /sys/block | grep ^sd; usbguard get-parameter InsertedDevicePolicy"
-    r(L); m.press("ret"); time.sleep(3); words(m, "live"); m.press("ret"); time.sleep(25); show(m, "in"); r("loginctl list-sessions --no-legend; " + L)
+    r(L); m.command_qmp("device_del", id="kb"); time.sleep(3); m.press("ret"); time.sleep(4); show(m, "pass"); words(m, "live"); m.press("ret"); time.sleep(25); show(m, "in"); r("loginctl list-sessions --no-legend; " + L)
     plug("late"); r(L); r("loginctl lock-sessions; sleep 5"); plug("locked"); r(L); r("loginctl unlock-sessions; sleep 4; usbguard get-parameter InsertedDevicePolicy; loginctl terminate-user harry; sleep 15"); plug("again"); show(m, "out"); r(L)
