@@ -226,11 +226,12 @@ def sign_in(machine, shell, timeout, problems):
     for _ in range(4):
         # On a slow machine the screen may have gone dark: the first key only wakes
         # it. Escape then goes back to the list of people, whatever was typed before.
+        # Nobody is highlighted after that, so click the person instead of pressing Enter.
         machine.press("esc")
         pause(2)
         machine.press("esc")
         pause(1)
-        machine.press("ret")
+        machine.click(SCREEN[0] // 2, 349)
         pause(3)
         machine.write(PASSWORD)
         machine.press("ret")
