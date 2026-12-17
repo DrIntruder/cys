@@ -10,6 +10,15 @@
 /local/
 /out/
 /boot-test/
+/install-test/
+# Never commit the secret half of the update key
+*SECRET*
+# Put in place by scripts/build.sh
+/config/includes.chroot_after_packages/var/
+/config/includes.chroot_after_packages/usr/share/keyrings/
+/config/includes.chroot_after_packages/etc/apt/sources.list.d/
+/config/includes.chroot_after_packages/etc/apt/preferences.d/
+/config/includes.chroot_after_packages/etc/apt/apt.conf.d/52cys-updates
 /config/*
 !/config/hooks/
 !/config/includes.chroot_after_packages/

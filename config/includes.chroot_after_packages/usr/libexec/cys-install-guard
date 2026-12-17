@@ -245,7 +245,7 @@ def main(python, arguments):
     if not warned:
         count = len(packages) if total is None else total
         if count:
-            opened = "" if total is None else f", and opened the {len(packages)} that run something while installing or that you named"
+            opened = "" if total is None or not packages else f", and opened the {len(packages)} that run something while installing or that you named"
             print(f"Checked {count} package{'s' if count > 1 else ''}{opened}. Nothing unusual found.", flush=True)
         return 0
     print("\n\033[1;38;5;203mStop and check before you install this.\033[0m")

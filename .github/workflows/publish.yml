@@ -1,0 +1,46 @@
+name: Publish updates
+
+# Runs when a build of main has passed every check. Does nothing until the owner
+# has added a signing key. See updates/README.md.
+on:
+  workflow_run:
+    workflows: [Build Cys]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency: { group: publish }
+
+jobs:
+  publish:
+    name: Sign and publish Cys's own apps
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CYS_UPDATE_KEY: ${{ secrets.CYS_UPDATE_KEY }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Build, sign and publish
+        run: |
+          if [ -z "$CYS_UPDATE_KEY" ] || [ ! -f updates/cys-updates.asc ]; then
+            echo "::notice::There is no update key yet, so nothing was published. See updates/README.md."
+            exit 0
+          fi
+          sudo apt-get install --yes --no-install-recommends apt-utils
+          version=$(TZ=UTC git log -1 --date=format-local:%Y%m%d%H%M --format=%cd)
+          python3 scripts/build_package.py "1~alpha.$version" /tmp/package
+          git fetch --depth 1 origin updates && git worktree add -B updates /tmp/updates origin/updates ||
+            git worktree add --orphan -b updates /tmp/updates
+          bash scripts/make_repository.sh /tmp/package/*.deb /tmp/updates
+          # Signed with the key that installed computers trust?
+          gpg --dearmor < updates/cys-updates.asc > /tmp/public.gpg
+          gpgv --keyring /tmp/public.gpg /tmp/updates/dists/stable/InRelease
+          cd /tmp/updates
+          git add -A
+          git -c user.name="Cys updates" -c user.email="harry@users.noreply.github.com" commit -qm "cys-desktop 1~alpha.$version" || exit 0
+          git push origin updates

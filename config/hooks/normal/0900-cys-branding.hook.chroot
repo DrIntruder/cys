@@ -10,6 +10,10 @@ replace() {
 	cat > "$1"
 }
 
+# The same files as a package, so that updates can replace them later.
+dpkg --install --force-confnew /var/cache/cys/cys-desktop_*_all.deb
+rm -r /var/cache/cys
+
 replace /usr/lib/os-release < /usr/share/cys/os-release
 # live-build puts its own Debian copy in /etc while it works. Point back at ours.
 ln -sf ../usr/lib/os-release /etc/os-release

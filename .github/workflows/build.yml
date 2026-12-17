@@ -29,6 +29,18 @@ jobs:
       - run: shellcheck auto/config scripts/*.sh config/hooks/normal/*-cys-*.hook.*
       - run: python3 -m pytest -q tests
 
+  updates:
+    name: Updates arrive, and fakes are refused
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - run: |
+          for image in debian:trixie mirror.gcr.io/library/debian:trixie public.ecr.aws/docker/library/debian:trixie; do
+            docker pull --quiet "$image" && break
+          done
+          docker run --rm -v "$PWD:/cys" -w /cys "$image" bash scripts/update_test.sh
+
   build:
     name: Build the ISO (${{ matrix.architecture }})
     needs: check
@@ -52,7 +64,8 @@ jobs:
           for image in debian:trixie mirror.gcr.io/library/debian:trixie public.ecr.aws/docker/library/debian:trixie; do
             docker pull --quiet "$image" && break
           done
-          docker run --rm --privileged -v "$PWD:/cys" -w /cys "$image" bash scripts/build.sh
+          docker run --rm --privileged -v "$PWD:/cys" -w /cys \
+            -e CYS_VERSION="$(TZ=UTC git log -1 --date=format-local:%Y%m%d%H%M --format=%cd)" "$image" bash scripts/build.sh
       - uses: actions/upload-artifact@v6
         with:
           name: cys-iso-${{ matrix.architecture }}

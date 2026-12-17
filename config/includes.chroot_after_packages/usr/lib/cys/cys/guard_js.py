@@ -12,7 +12,7 @@ cross-env debug discord.js dotenv electron esbuild eslint ethers event-stream ex
 jquery jsonwebtoken lodash minimist mocha moment mongodb mongoose mysql next node-fetch nodemailer nodemon passport pg
 postcss preact prettier prisma puppeteer react react-dom react-router redis request rimraf rollup rxjs sass semver sequelize
 sharp socket.io svelte tailwindcss typescript underscore uuid vite vue webpack webpack-cli winston ws yargs zod""".split()
-DOWNLOADS = re.compile(r"\b(curl|wget|fetch|https?\.(get|request)|require\(['\"](node:)?https?['\"]\)|axios|Invoke-WebRequest)\b")
+DOWNLOADS = re.compile(r"\b(curl|wget|fetch|https?\.(get|request)|axios|Invoke-WebRequest)\b|require\(['\"](node:)?https?['\"]\)|from ['\"](node:)?https?['\"]")
 RUNS = re.compile(r"child_process|\bexecSync\b|\bspawn(Sync)?\(")
 UNSCRAMBLES = re.compile(r"(eval|Function)\s*\(\s*(atob|Buffer\.from|unescape)\s*\(|eval\(\s*[\w$.]+\(.{0,80}(base64|hex)", re.S)
 SCRAMBLED = re.compile(r"_0x[0-9a-f]{4,}")

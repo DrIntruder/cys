@@ -1,0 +1,8 @@
+# Nothing but Cys's own package may come from the Cys updates.
+Package: *
+Pin: release o=Cys
+Pin-Priority: -1
+
+Package: cys-desktop
+Pin: release o=Cys
+Pin-Priority: 500

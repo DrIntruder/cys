@@ -1,0 +1,2 @@
+// Install updates to Cys's own apps along with Debian's security updates.
+Unattended-Upgrade::Origins-Pattern { "origin=Cys,label=Cys"; };
