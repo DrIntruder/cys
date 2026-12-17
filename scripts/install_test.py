@@ -283,8 +283,9 @@ def check_installed(architecture, work, disk, variables, output, timeout):
             check(shell, [
                 ("the system went back", "ls -l /var/lib/cys /etc/this-is-the-broken-one; "
                  "test -s /var/lib/cys/went-back-to && ! test -e /etc/this-is-the-broken-one"),
-                ("personal files stayed as they were", f"grep -x first {NOTE}")], 400)
+                ("personal files stayed as they were", f"grep -x first {NOTE}")], 400 * slow)
         finally:
+            (output / "installed-serial.log").write_text(shell.everything[-400_000:])
             machine.screenshot().save(output / "installed-last.png")
     return problems
 

@@ -113,6 +113,7 @@ class SerialShell:
         self.prompt_seen = False
         self.count = 0
         self.data, self.closed, self.changed = "", False, threading.Condition()
+        self.everything = ""  # for finding out what went wrong
         sock.settimeout(None)
         threading.Thread(target=self._read, daemon=True).start()
 
@@ -124,6 +125,7 @@ class SerialShell:
                 chunk = b""
             with self.changed:
                 self.data += chunk.decode(errors="replace")
+                self.everything += chunk.decode(errors="replace")
                 self.closed = not chunk
                 self.changed.notify_all()
             if not chunk:
@@ -167,7 +169,10 @@ class SerialShell:
             f"echo begin-$((0))-{tag}; {{ {command}; }} </dev/null 2>&1; echo end-{tag}-$?-\n".encode())
         match = self._read_until(rf"begin-0-{tag}\r?\n(.*?)end-{tag}-(\d+)-", timeout)
         if not match:
-            return None, ""
+            # A lost quote or bracket leaves the shell waiting for the rest of a line
+            # that never comes. Control-C makes it listen again.
+            self.sock.sendall(b"\x03\n")
+            return None, "The virtual machine did not answer."
         return int(match.group(2)), match.group(1).replace("\r", "").strip()
 
 
