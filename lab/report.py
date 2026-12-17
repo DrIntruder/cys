@@ -22,6 +22,6 @@ with m:
     r("sleep 30; du -sh /media/harry/BACKUP/cys; ls /run/cys/alarms; grep -rl 'my important' /media/harry/BACKUP; pkill deja-dup; rm /home/harry/Documents/notes.txt; sleep 2", 90)
     user("gsettings get org.gnome.DejaDup last-backup; python3 -c \"import sys; sys.path.insert(0,'/usr/lib/cys'); from cys import status; print(status.backup())\"")
     app("restore1", "deja-dup --restore /home/harry/Documents/notes.txt", 12); alt(m, "f"); time.sleep(8); show(m, "restore2"); words(m, "secretwords"); keys("ret"); time.sleep(12); show(m, "restore3")
-    for n in range(4, 8): alt(m, "f"); time.sleep(5); show(m, f"restore{n}")
+    alt(m, "r"); time.sleep(6); show(m, "restore4"); words(m, "secretwords"); keys("ret"); time.sleep(15); show(m, "restore5")
     r("cat /home/harry/Documents/notes.txt; ls /run/cys/alarms; pkill deja-dup; sleep 2")
     app("restore8", "deja-dup", 8)
