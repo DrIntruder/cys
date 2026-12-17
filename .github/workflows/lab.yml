@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [report]
+        what: [kali, greeter]
     name: ${{ matrix.what }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -21,7 +21,7 @@ jobs:
           sudo mkdir -p /mnt/work; sudo chown $USER /mnt/work; df -h / /mnt
           sudo rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*azure*
           sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf xorriso python3-pil
-      - run: gh run download 49860868978 -n cys-iso-amd64 -D iso
+      - run: gh run download 49954417107 -n cys-iso-amd64 -D iso
       - run: |
           mkdir www; cp lab/guest.sh www/; tar cf www/files.tar -C config/includes.chroot_after_packages .
           (cd www && python3 -m http.server 8000 >/dev/null 2>&1 &)
