@@ -17,7 +17,9 @@ TARGETS = {  # name: image, port, path, title, words
 
 
 def podman(*arguments, **options):
-    return subprocess.run(["podman", *map(str, arguments)], **options)
+    # With this variable set, Podman ties a box to the service that started it, and the box stops when that ends.
+    free = {name: value for name, value in os.environ.items() if name != "INVOCATION_ID"}
+    return subprocess.run(["podman", *map(str, arguments)], env=free, **options)
 
 
 def ask(*arguments):
