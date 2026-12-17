@@ -20,6 +20,6 @@ case "${1:-}" in
 		systemctl reload NetworkManager ;;
 	time-machine) systemctl enable --now cys-snapshots.timer && systemctl start cys-snapshots.service ;;
 	decoy-alarm) systemctl enable --now cys-watch.service ;;
-	usb-lock) systemctl enable --now usbguard.service ;;
+	usb-lock) systemctl enable --now usbguard.service cys-usb-door.service ;;
 	*) echo "cys-fix: unknown action" >&2; exit 2 ;;
 esac

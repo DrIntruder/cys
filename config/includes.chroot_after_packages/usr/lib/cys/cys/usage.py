@@ -42,6 +42,29 @@ def listening(dump):
     return found
 
 
+def filming(dump):
+    """Apps that get camera pictures through the desktop, from pw-dump. Those never open the camera themselves."""
+    found = set()
+    try:
+        objects = json.loads(dump)
+    except ValueError:
+        return found
+    details = {item.get("id"): (item.get("info") or {}).get("props") or {} for item in objects}
+    for item in objects:
+        info = item.get("info") or {}
+        if not str(item.get("type", "")).endswith("Link") or info.get("state") not in ("active", "paused"):
+            continue
+        source, app = details.get(info.get("output-node-id"), {}), details.get(info.get("input-node-id"), {})
+        # A shared screen is a video source as well, but not a camera.
+        if source.get("media.class") != "Video/Source" or not (source.get("media.role") == "Camera" or "device.api" in source):
+            continue
+        owner = details.get(app.get("client.id"), {})
+        name = app.get("application.name") or owner.get("application.name") or app.get("node.name") or "An app"
+        if not QUIET.match(name):
+            found.add(name)
+    return found
+
+
 def watching(proc=Path("/proc")):
     """This person's programs that have a camera open."""
     found = set()
@@ -92,7 +115,8 @@ def collect():
     """Look every half minute for as long as the person is signed in."""
     STORE.parent.mkdir(parents=True, exist_ok=True)
     while True:
-        seen = {"camera": watching(), "microphone": listening(output("pw-dump")),
+        dump = output("pw-dump")
+        seen = {"camera": watching() | filming(dump), "microphone": listening(dump),
                 "internet": online(output("ss", "-Htnp", "state", "established"))}
         if any(seen.values()):
             days = add(load(), date.today(), seen)

@@ -1,6 +1,11 @@
 """New USB devices while nobody is signed in."""
+import sys
+from pathlib import Path
+
 import pytest
-from cys.door import ALLOW, BLOCK, INSERTED, Door, harmless
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "config/includes.chroot_after_packages/usr/lib/cys"))
+from cys.door import ALLOW, BLOCK, INSERTED, Door, harmless  # noqa: E402
 
 KEYBOARD = 'block id 0627:0001 serial "" name "Keyboard" via-port "1-2" with-interface 03:01:01 with-connect-type "hotplug"'
 STICK = 'block id 46f4:0001 serial "" name "03:01:01" via-port "2-1" with-interface 08:06:50 with-connect-type "hotplug"'

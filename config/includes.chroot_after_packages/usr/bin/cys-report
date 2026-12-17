@@ -9,7 +9,7 @@ sys.path.insert(0, "/usr/lib/cys")
 from cys import usage  # noqa: E402
 
 
-KNOWN_AS = {"gnome-software": "Cys Store", "firefox-esr": "Firefox", "gnome-calendar": "Calendar", "flatpak": "Cys Store"}
+KNOWN_AS = {"gnome-software": "Cys Store", "firefox-esr": "Firefox", "gnome-calendar": "Calendar", "snapshot": "Camera", "flatpak": "Cys Store"}
 
 
 def facts():

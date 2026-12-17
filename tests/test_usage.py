@@ -20,6 +20,23 @@ def test_only_real_recording_counts():
     assert usage.listening("broken") == set()
 
 
+def test_camera_apps_that_go_through_the_desktop_count():
+    def part(number, **details):
+        return {"id": number, "type": "PipeWire:Interface:Node", "info": {"state": "running", "props": details}}
+
+    def link(source, app, state="active"):
+        return {"id": 90 + app, "type": "PipeWire:Interface:Link",
+                "info": {"state": state, "output-node-id": source, "input-node-id": app, "props": {}}}
+    dump = json.dumps([
+        part(1, **{"media.class": "Video/Source", "media.role": "Camera", "device.api": "v4l2"}),
+        part(2, **{"media.class": "Video/Source"}),  # a shared screen
+        {"id": 3, "type": "PipeWire:Interface:Client", "info": {"props": {"application.name": "snapshot"}}},
+        part(4, **{"client.id": 3}), part(5, **{"application.name": "Recorder"}), part(6, **{"application.name": "Waiting"}),
+        link(1, 4), link(2, 5), link(1, 6, "init")])
+    assert usage.filming(dump) == {"snapshot"}
+    assert usage.filming("broken") == set()
+
+
 def test_only_other_computers_count_as_internet():
     said = """0 0 10.0.2.15:4000 93.184.216.34:443 users:(("firefox-esr",pid=10,fd=50))
 0 0 127.0.0.1:4001 127.0.0.1:3000 users:(("curl",pid=11,fd=5))
