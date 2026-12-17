@@ -14,7 +14,7 @@ virtual machine, but it has had little use on real computers. Keep a copy of any
 | Update rollback | Choose **Go back to before an update** in the start-up menu if an update breaks something |
 | File Time Machine | Brings back earlier versions of your files |
 | Scam guard | Asks before a pasted terminal command that looks like a common scam |
-| USB lock | Refuses new USB drives while the screen is locked. Keyboards and mice still work. It does not cover the sign-in screen before anyone has signed in |
+| USB lock | Refuses new USB drives at the sign-in screen and while the screen is locked. Keyboards and mice still work |
 | Site blocking | Looks up websites through Quad9, which refuses known malicious ones |
 | Firewall, AppArmor and automatic security updates | On from the start |
 | Password manager and ad blocker | KeePassXC and uBlock Origin, already set up in Firefox |
@@ -102,7 +102,8 @@ with technique names from MITRE ATT&CK. **Save Report** writes it as a web page.
 some of its code may not run. The report says when that happens.
 
 Outside the Virus Lab, Install Guard checks packages as you install them. It covers `pip` in a terminal, a script or a virtual
-environment. It does not cover `uv`, `conda` or `npm`. To skip it once, run `CYS_INSTALL_GUARD=off pip install name`.
+environment, and what you type in a terminal for `uv`, `npm`, `npx`, `pnpm add`, `yarn add`, and `pip` from conda or pyenv. It does
+not cover `conda install`. To skip it once, run `CYS_INSTALL_GUARD=off pip install name`.
 
 To add another scanner, such as your own, write a function in `usr/lib/cys/cys/guard.py` that takes a file and returns reasons,
 and add it to `SCANNERS`.

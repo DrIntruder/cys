@@ -40,4 +40,6 @@ if [[ $- == *i* && ! -e /run/cys/virus-lab-on ]]; then
 	# Both ways a line can end. Text typed or pasted early arrives with the second.
 	bind '"\C-m": "\C-x\C-y\C-x\C-a"'
 	bind '"\C-j": "\C-x\C-y\C-x\C-a"'
+	# Check packages before npm, uv and other tools install them.
+	. /usr/share/cys/install-guard.bash
 fi

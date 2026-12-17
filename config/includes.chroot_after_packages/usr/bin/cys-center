@@ -145,7 +145,7 @@ def show_window(hacked=False):
             test.connect("clicked", lambda *_: self.try_alarm())
             alarm.add_suffix(test)
             group.add(alarm)
-            group.add(self.switch("install-guard", "Install Guard", "Looks inside Python packages before pip installs them"))
+            group.add(self.switch("install-guard", "Install Guard", "Looks inside Python and npm packages before they are installed"))
             group.add(Adw.ActionRow(title="Panic key: Ctrl + Alt + P", subtitle="Goes offline, locks the screen and keeps "
                                     "a copy of your files as they are"))
             blocking = Adw.SwitchRow(

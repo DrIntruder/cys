@@ -1,12 +1,18 @@
 #!/usr/bin/python3
-"""Runs just before "pip install": checks the packages, and asks if something looks wrong.
+"""Runs just before packages are installed: checks them, and asks if something looks wrong.
 
-Usage: cys-install-guard PYTHON PIP-ARGUMENTS. The exit status is 0 to go on.
+Usage: cys-install-guard PYTHON PIP-ARGUMENTS
+       cys-install-guard --uv UV-ARGUMENTS
+       cys-install-guard --npm NPM-ARGUMENTS
+The exit status is 0 to go on.
 """
+import atexit
+import base64
 import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,7 +21,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, "/usr/lib/cys")
-from cys import guard  # noqa: E402
+from cys import guard, guard_js  # noqa: E402
 
 WAIT = 600
 PLACE = {**os.environ, "CYS_INSTALL_GUARD": "off", "PIP_DISABLE_PIP_VERSION_CHECK": "1"}
@@ -107,39 +113,147 @@ def collect(python, arguments, folder):
     return found, ["This runs the package's own code to install it, so Cys could not check what else it brings."]
 
 
+def from_uv(arguments):
+    """The same request as pip arguments, or None if it installs nothing."""
+    words = [word for word in arguments if not word.startswith("-")]
+    files = [part for at, word in enumerate(arguments[:-1]) if word in ("-r", "--requirement", "--requirements")
+             for part in ("-r", arguments[at + 1])]
+    if words[:2] == ["pip", "install"] or words[:2] == ["tool", "install"]:
+        skip = 2
+    elif words[:1] == ["add"]:
+        skip = 1
+    elif words[:2] == ["tool", "run"]:
+        skip, words = 2, words[:3]
+    elif words[:1] == ["sync"]:
+        listed = subprocess.run(["uv", "export", "--quiet", "--no-hashes", "--no-emit-project"], capture_output=True, text=True, timeout=60)
+        if listed.returncode:
+            return None
+        skip = len(words)
+        kept = tempfile.mkdtemp(prefix="cys-uv-")
+        atexit.register(shutil.rmtree, kept, ignore_errors=True)
+        path = Path(kept) / "requirements.txt"
+        path.write_text(listed.stdout)
+        files = ["-r", str(path)]
+    else:
+        return None
+    # Values of options look like names. uv writes "name @ version" for some, which pip also reads.
+    values = {arguments[at + 1] for at, word in enumerate(arguments[:-1])
+              if word in ("-r", "--requirement", "--requirements", "-p", "--python", "--index", "--index-url", "--extra-index-url",
+                          "--default-index", "--group", "--extra", "--package", "--project", "--directory", "--with", "--from", "-c", "--constraints")}
+    named = [word.replace("@latest", "") for word in words[skip:] if word not in values]
+    return ["install", "--break-system-packages", "--ignore-installed", *files, *named] if files or named else None
+
+
+def fetch(entry, folder, number):
+    """Download one npm package and check that it arrived whole."""
+    with urllib.request.urlopen(entry["resolved"], timeout=120) as reply:
+        data = reply.read()
+    kind, _, wanted = entry.get("integrity", "").split(" ")[0].partition("-")
+    if kind not in ("sha512", "sha384", "sha256", "sha1") or base64.b64encode(hashlib.new(kind, data).digest()).decode() != wanted:
+        raise OSError("the download was damaged")
+    path = Path(folder) / f"{number}.tgz"
+    path.write_bytes(data)
+    return path
+
+
+def collect_npm(arguments, folder):
+    """Ask npm what it would install, without running any of it. Returns ([(path, name)], [notes], names)."""
+    plan, here = Path(folder) / "plan", Path.cwd()
+    plan.mkdir()
+    everywhere = {"-g", "--global", "--location=global"} & set(arguments)
+    for file in ("package.json", "package-lock.json", ".npmrc"):
+        if not everywhere and (here / file).is_file():
+            shutil.copy(here / file, plan)
+    wanted, files = [], []
+    for word in arguments[1:]:
+        path = Path(word.removeprefix("file:")).expanduser()
+        if not word.startswith("-") and path.is_file() and path.suffix in (".tgz", ".gz", ".tar"):
+            files.append((path.resolve(), re.sub(r"-\d[\w.+-]*\.(tgz|tar\.gz|tar)$", "", path.name)))
+        elif not word.startswith("-") and path.is_dir() and "/" in word:
+            continue  # the person's own project
+        elif word not in ("-g", "--global", "--location=global"):
+            wanted.append(word)
+    if files and not any(not word.startswith("-") for word in wanted):
+        return files, ["Other packages that a file brings with it were not checked."], [name for _, name in files]
+    done = subprocess.run(["npm", "install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund", *wanted],
+                          cwd=plan, env=PLACE, capture_output=True, text=True, timeout=WAIT)
+    lock = plan / "package-lock.json"
+    if done.returncode or not lock.exists():
+        return None  # npm explains what is wrong with the request
+    try:
+        already = json.loads((here / "node_modules/.package-lock.json").read_text())["packages"] if not everywhere else {}
+    except (OSError, ValueError, KeyError):
+        already = {}
+    entries, notes = {}, []
+    if files:
+        notes.append("Other packages that a file brings with it were not checked.")
+    for place, entry in json.loads(lock.read_text()).get("packages", {}).items():
+        name = entry.get("name") or place.rpartition("node_modules/")[2]
+        source = str(entry.get("resolved", ""))
+        if already.get(place, {}).get("version") == entry.get("version"):
+            continue
+        if source.startswith("git") or "codeload.github.com" in source:
+            notes.append(f"{name} comes straight from its source code site, so Cys did not check it.")
+        elif name and source.startswith("https://"):
+            entries[name, entry["version"]] = entry
+    asked = {re.sub(r"(?<=.)@[^/]*$", "", word) for word in wanted if not word.startswith("-")}
+    packages = [(fetch(entry, folder, number), name) for number, ((name, _), entry) in enumerate(entries.items())
+                if entry.get("hasInstallScript") or name in asked]
+    return files + packages, notes, [name for _, name in files] + [name for name, _ in entries]
+
+
+def look(check, packages):
+    warned = []
+    for path, name in packages:
+        try:
+            reasons = [reason for reason in check(path, name) if reason.level == guard.HIGH]
+        except Exception as problem:  # a broken archive must not look like a safe one
+            reasons = [guard.Reason(guard.HIGH, f"Cys could not read it ({type(problem).__name__})")]
+        if reasons:
+            warned.append((name, reasons))
+    return warned
+
+
 def main(python, arguments):
-    named = requirements(arguments[1:])
-    if "--dry-run" in arguments or (named and all(place and place.is_dir() for place in map(local, named))):
-        return 0  # a folder is the person's own project
+    home = "https://pypi.org"
+    if python == "--uv":
+        arguments, python = from_uv(arguments), "/usr/bin/python3"
+        if arguments is None:
+            return 0
+    if python != "--npm":
+        named = requirements(arguments[1:])
+        if "--dry-run" in arguments or (named and all(place and place.is_dir() for place in map(local, named))):
+            return 0  # a folder is the person's own project
     print("\033[38;5;141mInstall Guard\033[0m is looking inside before anything runs…", flush=True)
     with tempfile.TemporaryDirectory(prefix="cys-guard-") as folder:
+        total = None
         try:
-            result = collect(python, arguments, folder)
+            if python == "--npm":
+                home, result = "https://www.npmjs.com", collect_npm(arguments, folder)
+                if result:
+                    total = len(result[2])
+            else:
+                result = collect(python, arguments, folder)
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as problem:
-            result = [], [f"Cys could not check this: {problem}"]
+            result = [], [f"Cys could not check this: {problem}"], []
         if result is None:
             return 0
-        packages, notes = result
-        warned = []
-        for path, name in packages:
-            try:
-                reasons = [reason for reason in guard.check(path, name) if reason.level == guard.HIGH]
-            except Exception as problem:  # a broken archive must not look like a safe one
-                reasons = [guard.Reason(guard.HIGH, f"Cys could not read it ({type(problem).__name__})")]
-            if reasons:
-                warned.append((name, reasons))
+        packages, notes = result[:2]
+        warned = look(guard_js.check if python == "--npm" else guard.check, packages)
     for note in notes:
         print(note)
     if not warned:
-        if packages:
-            print(f"Checked {len(packages)} package{'s' if len(packages) > 1 else ''}. Nothing unusual found.", flush=True)
+        count = len(packages) if total is None else total
+        if count:
+            opened = "" if total is None else f", and opened the {len(packages)} that run something while installing or that you named"
+            print(f"Checked {count} package{'s' if count > 1 else ''}{opened}. Nothing unusual found.", flush=True)
         return 0
     print("\n\033[1;38;5;203mStop and check before you install this.\033[0m")
     for name, reasons in warned:
         print(f"\033[1m{name}\033[0m")
         for reason in reasons[:6]:
             print(f"  • {reason.text}" + (f" ({reason.where})" if reason.where else ""))
-    print("Honest packages sometimes do this too. Check the name, and who makes it, at https://pypi.org")
+    print("Honest packages sometimes do this too. Check the name, and who makes it, at " + home)
     try:
         with open("/dev/tty", "r+b", buffering=0) as terminal:
             terminal.write(b"Type INSTALL to install it anyway, or press Enter to cancel: ")
