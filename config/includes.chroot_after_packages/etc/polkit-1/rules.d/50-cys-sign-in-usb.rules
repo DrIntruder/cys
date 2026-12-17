@@ -1,0 +1,9 @@
+/* Let the sign-in screen refuse new USB drives, as the desktop does while it is locked. */
+polkit.addRule(function(action, subject) {
+    if ((action.id == "org.usbguard1.setParameter" ||
+         action.id == "org.usbguard.Policy1.appendRule" ||
+         action.id == "org.usbguard.Devices1.applyDevicePolicy") &&
+        subject.user == "Debian-gdm" && subject.active && subject.local) {
+        return polkit.Result.YES;
+    }
+});

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=USB protection at the sign-in screen
+Comment=GNOME only starts this once somebody has signed in
+Exec=/usr/libexec/gsd-usb-protection
+NoDisplay=true
+X-GNOME-AutoRestart=true
