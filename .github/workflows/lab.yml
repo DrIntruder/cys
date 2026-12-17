@@ -8,21 +8,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [greeter]
+        what: [pictures]
     name: ${{ matrix.what }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env: { GH_TOKEN: "${{ github.token }}", WORK: /mnt/work }
     steps:
       - uses: actions/checkout@v6
+      - run: gh run download 49963534844 -n install-test-arm64 -D install-test
       - run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm || true
-          sudo mkdir -p /mnt/work; sudo chown $USER /mnt/work; df -h / /mnt
-          sudo rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*azure*
-          sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf xorriso python3-pil
-      - run: gh run download 49954417107 -n cys-iso-amd64 -D iso
-      - run: |
-          mkdir www; cp lab/guest.sh www/; tar cf www/files.tar -C config/includes.chroot_after_packages .
-          (cd www && python3 -m http.server 8000 >/dev/null 2>&1 &)
-          python3 lab/${{ matrix.what }}.py iso/*.iso
+          pip install --quiet --break-system-packages pillow
+          python3 lab/pictures.py
