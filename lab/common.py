@@ -21,3 +21,7 @@ def ready(m, w):
     def user(c, t=60): return r(U + f"systemd-run --user --wait --pipe --collect -q bash -c {__import__('shlex').quote(c)}", t)
     def app(name, command, wait=8): r(U + f"systemd-run --user --collect -q {command}"); time.sleep(wait); show(m, name)
     return r, user, app
+
+def alt(m, key): m.command_qmp("send-key", keys=[{"type": "qcode", "data": "alt"}, {"type": "qcode", "data": key}])
+def words(m, text):
+    for c in text: m.press(c); time.sleep(.1)
