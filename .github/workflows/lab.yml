@@ -15,7 +15,7 @@ jobs:
     env: { GH_TOKEN: "${{ github.token }}", WORK: /mnt/work }
     steps:
       - uses: actions/checkout@v6
-      - run: gh run download 49974227420 -n install-test-arm64 -D install-test
+      - run: gh run download 49985480533 -n install-test-arm64 -D install-test
       - run: |
           pip install --quiet --break-system-packages pillow
           python3 lab/pictures.py
