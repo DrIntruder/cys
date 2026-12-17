@@ -2,6 +2,8 @@
 import os
 import shutil
 import subprocess
+import time
+import urllib.request
 from pathlib import Path
 
 NAME, NETWORK = "kali-box", "cys-practice"
@@ -85,6 +87,19 @@ def start_target(name):
     podman("run", "--detach", "--replace", "--name", name, "--hostname", name, "--network", NETWORK,
            "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "-p", f"127.0.0.1:{port}:{port}", image,
            check=True, stdout=subprocess.DEVNULL)
+    answers(address(name))
+
+
+def answers(page, patience=90):
+    """Wait until a website that just started is ready, so that Open does not show an error."""
+    until = time.monotonic() + patience
+    while time.monotonic() < until:
+        try:
+            urllib.request.urlopen(page, timeout=5).close()
+            return True
+        except OSError:
+            time.sleep(1)
+    return False
 
 
 def stop_target(name):
