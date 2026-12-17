@@ -1,0 +1,8 @@
+#!/usr/bin/python3
+"""Refuse new USB devices while nobody is signed in."""
+import sys
+
+sys.path.insert(0, "/usr/lib/cys")
+from cys import door  # noqa: E402
+
+door.main()
