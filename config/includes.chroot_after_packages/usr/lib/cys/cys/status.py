@@ -95,14 +95,14 @@ def encryption():
 
 
 def usb_lock():
-    """GNOME asks USBGuard to refuse new USB devices while the screen is locked."""
+    """USBGuard refuses new USB devices when GNOME (locked screen) or cys-usb-door (sign-in screen) asks it to."""
     wanted = output("gsettings", "get", "org.gnome.desktop.privacy", "usb-protection")
-    service = output("systemctl", "show", "-P", "ActiveState", "usbguard")
+    services = output("systemctl", "show", "-P", "ActiveState", "usbguard", "cys-usb-door")
     if not Path("/sys/bus/usb/devices/usb1").exists():
         return Check("USB lock", OK, "This computer has no USB")
-    if wanted is None or service is None:
+    if wanted is None or services is None:
         return Check("USB lock", UNKNOWN, "Cys could not check the USB lock")
-    if wanted == "true" and service == "active":
+    if wanted == "true" and services.split() == ["active", "active"]:
         return Check("USB lock", OK, "New USB drives are refused at the sign-in screen and while the screen is locked")
     return Check("USB lock", PROBLEM, "The USB lock is off", "usb-lock")
 

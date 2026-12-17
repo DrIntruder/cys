@@ -14,12 +14,12 @@ virtual machine, but it has had little use on real computers. Keep a copy of any
 | Update rollback | Choose **Go back to before an update** in the start-up menu if an update breaks something |
 | File Time Machine | Brings back earlier versions of your files |
 | Scam guard | Asks before a pasted terminal command that looks like a common scam |
-| USB lock | Refuses new USB drives at the sign-in screen and while the screen is locked. Keyboards and mice still work |
+| USB lock | Refuses new USB drives at the sign-in screen and while the screen is locked. A new keyboard still works at the sign-in screen. If a drive was refused, sign in, then plug it in again |
 | Site blocking | Looks up websites through Quad9, which refuses known malicious ones |
 | Firewall, AppArmor and automatic security updates | On from the start |
 | Password manager and ad blocker | KeePassXC and uBlock Origin, already set up in Firefox |
 | Virus Lab | Runs a suspicious file or Python package in a throwaway virtual machine and replays what it did, step by step |
-| Install Guard | Looks inside Python packages before `pip` installs them, and asks if something looks wrong |
+| Install Guard | Looks inside Python and npm packages before they are installed, and asks if something looks wrong |
 | Decoy alarm | Freezes a program that opens fake passwords, keys or photos, and stops earlier versions of your files being tidied away |
 | Panic key | **Ctrl+Alt+P** goes offline, locks the screen and keeps a copy of your files |
 | Undo an App | Shows what an app changed, and removes it |
@@ -116,6 +116,12 @@ be attacked. Only your own computer can reach them.
 
 Wi-Fi attacks need direct access to the network adapter, so they do not work from Kali Box. Only test what you own or have
 written permission to test.
+
+## Updates
+
+Cys installs Debian's security updates by itself. It can also update the apps made for Cys, such as Cys Center and the Virus Lab,
+but only after the project's owner makes a signing key. Until then, those apps change only with a new ISO. The steps are in
+[updates/README.md](updates/README.md).
 
 ## Build it on your own computer
 
