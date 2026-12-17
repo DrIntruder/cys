@@ -14,7 +14,7 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install --yes --no-install-recommends live-build debootstrap ca-certificates
+apt-get install --yes --no-install-recommends live-build debootstrap ca-certificates python3
 
 # A copy that went through Windows or a web upload can lose execute permissions.
 chmod 0755 auto/config scripts/*.sh config/hooks/normal/*-cys-*.hook.* \
@@ -22,6 +22,21 @@ chmod 0755 auto/config scripts/*.sh config/hooks/normal/*-cys-*.hook.* \
 # Files copied into the image keep their owner, and system files must belong to root.
 chown -R root:root config
 chmod -R u=rwX,go=rX config
+
+# The image installs Cys's own apps as a package, so that updates can replace it.
+includes=config/includes.chroot_after_packages
+rm -rf "$includes/var/cache/cys"
+python3 scripts/build_package.py "1~alpha.${CYS_VERSION:-$(date -u +%Y%m%d%H%M)}" "$includes/var/cache/cys"
+
+# Updates need the owner's key. Until it is there, Cys does not look for any.
+if [ -f updates/cys-updates.asc ]; then
+	install -D -m 0644 updates/cys-updates.asc "$includes/usr/share/keyrings/cys-updates.asc"
+	install -D -m 0644 updates/cys.sources "$includes/etc/apt/sources.list.d/cys.sources"
+	install -D -m 0644 updates/cys.pref "$includes/etc/apt/preferences.d/cys.pref"
+	install -D -m 0644 updates/52cys-updates "$includes/etc/apt/apt.conf.d/52cys-updates"
+else
+	echo "No updates/cys-updates.asc, so this Cys will not update its own apps. See updates/README.md."
+fi
 
 if [ -d .build ]; then
 	lb clean

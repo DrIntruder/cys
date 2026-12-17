@@ -14,11 +14,16 @@ virtual machine, but it has had little use on real computers. Keep a copy of any
 | Update rollback | Choose **Go back to before an update** in the start-up menu if an update breaks something |
 | File Time Machine | Brings back earlier versions of your files |
 | Scam guard | Asks before a pasted terminal command that looks like a common scam |
-| USB lock | Refuses new USB drives while the screen is locked. Keyboards and mice still work |
+| USB lock | Refuses new USB drives at the sign-in screen and while the screen is locked. Keyboards and mice still work |
 | Site blocking | Looks up websites through Quad9, which refuses known malicious ones |
 | Firewall, AppArmor and automatic security updates | On from the start |
 | Password manager and ad blocker | KeePassXC and uBlock Origin, already set up in Firefox |
-| Virus Lab | Runs a suspicious file in a throwaway virtual machine and reports what it did |
+| Virus Lab | Runs a suspicious file or Python package in a throwaway virtual machine and replays what it did, step by step |
+| Install Guard | Looks inside Python packages before `pip` installs them, and asks if something looks wrong |
+| Decoy alarm | Freezes a program that opens fake passwords, keys or photos, and stops earlier versions of your files being tidied away |
+| Panic key | **Ctrl+Alt+P** goes offline, locks the screen and keeps a copy of your files |
+| Undo an App | Shows what an app changed, and removes it |
+| Weekly Safety Report | Shows which apps used your camera, microphone and internet |
 
 Open **Cys Center** to see whether each one is working.
 
@@ -89,6 +94,28 @@ opens only when Cys runs from its ISO inside a virtual machine. On a real comput
 
 A virtual machine is a strong wall, not a perfect one, and a quiet report does not prove a file is safe. Only test files
 you are allowed to have.
+
+## Test a Python package
+
+In the Virus Lab, choose a `.whl` or `.tar.gz` file. Cys installs it without internet, loads it, and shows an **Attack Replay**
+with technique names from MITRE ATT&CK. **Save Report** writes it as a web page. Other packages it needs are not installed, so
+some of its code may not run. The report says when that happens.
+
+Outside the Virus Lab, Install Guard checks packages as you install them. It covers `pip` in a terminal, a script or a virtual
+environment, and what you type in a terminal for `uv`, `npm`, `npx`, `pnpm add`, `yarn add`, and `pip` from conda or pyenv. It does
+not cover `conda install`. To skip it once, run `CYS_INSTALL_GUARD=off pip install name`.
+
+To add another scanner, such as your own, write a function in `usr/lib/cys/cys/guard.py` that takes a file and returns reasons,
+and add it to `SCANNERS`.
+
+## Security testing with Kali Box
+
+Kali Box is in the start menu of an installed Cys. It downloads Kali Linux into a container with its own home folder. The only
+folder it shares with you is `KaliBox`. From the same window you can start OWASP Juice Shop and WebGoat, two websites made to
+be attacked. Only your own computer can reach them.
+
+Wi-Fi attacks need direct access to the network adapter, so they do not work from Kali Box. Only test what you own or have
+written permission to test.
 
 ## Build it on your own computer
 

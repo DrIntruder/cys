@@ -65,6 +65,7 @@ python3-wheel
 
 # Kali Box and the practice targets
 aardvark-dns
+catatonit
 crun
 fuse-overlayfs
 netavark

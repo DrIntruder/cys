@@ -1,0 +1,7 @@
+# Updates for the apps made for Cys. The key below is the only one accepted here.
+Types: deb
+URIs: https://raw.githubusercontent.com/DrIntruder/cys/updates/
+Suites: stable
+Components: main
+Architectures: all
+Signed-By: /usr/share/keyrings/cys-updates.asc

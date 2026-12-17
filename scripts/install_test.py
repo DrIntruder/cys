@@ -206,14 +206,24 @@ def unlock(machine, shell, output, name, timeout):
     return False
 
 
-def sign_in(machine, shell, timeout):
+def sign_in(machine, shell, timeout, problems):
     run_checks(shell, [("the sign-in screen appeared", "pgrep -u Debian-gdm gnome-shell")], timeout)
     pause(10)
-    machine.press("ret")
-    pause(3)
-    machine.write(PASSWORD)
-    machine.press("ret")
-    pause(15)
+    check_usb_before_sign_in(machine, shell, problems)
+    for _ in range(4):
+        # On a slow machine the screen may have gone dark: the first key only wakes
+        # it. Escape then goes back to the list of people, whatever was typed before.
+        machine.press("esc")
+        pause(2)
+        machine.press("esc")
+        pause(1)
+        machine.press("ret")
+        pause(3)
+        machine.write(PASSWORD)
+        machine.press("ret")
+        pause(15)
+        if shell.run(INSTALLED[0][1])[0] == 0:
+            return
 
 
 def check_installed(architecture, work, disk, variables, output, timeout):
@@ -231,7 +241,7 @@ def check_installed(architecture, work, disk, variables, output, timeout):
             if not unlock(machine, shell, output, "start", timeout):
                 return ["the installed system did not start"]
             print("  ok      the passphrase opened the disk", flush=True)
-            sign_in(machine, shell, timeout)
+            sign_in(machine, shell, timeout, problems)
             check(shell, INSTALLED + (SECURE_BOOT if architecture == "amd64" else []), 120 * slow)
             machine.screenshot().save(output / "installed-desktop.png")
             print("Protection:", flush=True)
@@ -279,38 +289,75 @@ def hold_menu(machine, timeout):
     return False
 
 
-def check_usb_lock(machine, shell, problems):
-    """Plug in a USB stick while the screen is locked, then while it is not.
+class Sticks:
+    """USB sticks and keyboards to plug in, and what Cys makes of them."""
 
-    GNOME lets plain keyboards and mice through, so a person is never locked out.
-    """
-    def listed(kind):
-        return shell.run(f"usbguard list-devices --{kind} | grep -c 'QEMU USB HARDDRIVE'")[1].strip()
+    def __init__(self, machine, shell):
+        self.machine, self.shell = machine, shell
 
-    def plug(name):
-        stick = machine.workdir / f"{name}.img"
+    def plug(self, name):
+        stick = self.machine.workdir / f"{name}.img"
         stick.write_bytes(bytes(1 << 20))
-        machine.command_qmp("blockdev-add", driver="raw", **{
+        self.machine.command_qmp("blockdev-add", driver="raw", **{
             "node-name": name, "file": {"driver": "file", "filename": str(stick)}})
-        machine.command_qmp("device_add", driver="usb-storage", drive=name, id=f"{name}-stick")
+        self.machine.command_qmp("device_add", driver="usb-storage", drive=name, id=f"{name}-stick")
         pause(5)
 
-    def answers():
-        return listed("blocked"), listed("allowed"), shell.run("ls /sys/block | grep -c '^sd'")[1].strip()
+    def plug_keyboard(self, name):
+        self.machine.command_qmp("device_add", driver="usb-kbd", id=name)
+        pause(5)
+
+    def unplug(self, name):
+        self.machine.command_qmp("device_del", id=name)
+        pause(2)
+
+    def listed(self, kind, device="QEMU USB HARDDRIVE"):
+        return self.shell.run(f"usbguard list-devices --{kind} | grep -c '{device}'")[1].strip()
+
+    def stick(self):
+        """(refused, allowed, usable)"""
+        return self.listed("blocked"), self.listed("allowed"), self.shell.run("ls /sys/block | grep -c '^sd'")[1].strip()
+
+    def log(self):
+        return self.shell.run("usbguard list-devices; journalctl -b --no-pager | grep -iE 'usb-prot|usbguard' | tail -n 15")[1]
+
+
+REFUSED, USABLE = ("1", "0", "0"), ("0", "1", "1")
+
+
+def check_usb_before_sign_in(machine, shell, problems):
+    """At the sign-in screen a stick is refused, and a keyboard works so nobody is locked out."""
+    sticks = Sticks(machine, shell)
+    before = int(sticks.listed("allowed", "QEMU USB Keyboard") or 0)
+    sticks.plug("early")
+    stick = sticks.stick()
+    sticks.plug_keyboard("late-keyboard")
+    keyboard = int(sticks.listed("allowed", "QEMU USB Keyboard") or 0) - before
+    if stick == REFUSED and keyboard == 1:
+        print("  ok      at the sign-in screen a USB stick is refused and a keyboard works", flush=True)
+    else:
+        print(f"  FAILED  USB at the sign-in screen: stick {stick}, new keyboards allowed {keyboard}\n{sticks.log()}", flush=True)
+        problems.append("the USB lock does not cover the sign-in screen")
+    sticks.unplug("early-stick")
+    sticks.unplug("late-keyboard")
+
+
+def check_usb_lock(machine, shell, problems):
+    """Plug in a USB stick while the screen is locked, then while it is not."""
+    sticks = Sticks(machine, shell)
     shell.run("loginctl lock-sessions")
     pause(6)
-    plug("stranger")
-    locked = answers()
-    machine.command_qmp("device_del", id="stranger-stick")
+    sticks.plug("stranger")
+    locked = sticks.stick()
+    sticks.unplug("stranger-stick")
     shell.run("loginctl unlock-sessions")
     pause(6)
-    plug("friend")
-    unlocked = answers()
-    if locked == ("1", "0", "0") and unlocked == ("0", "1", "1"):
+    sticks.plug("friend")
+    unlocked = sticks.stick()
+    if (locked, unlocked) == (REFUSED, USABLE):
         print("  ok      a USB stick is refused only while the screen is locked", flush=True)
     else:
-        print(f"  FAILED  USB lock (refused, allowed, usable): locked {locked}, unlocked {unlocked}\n"
-              + shell.run("usbguard list-devices; journalctl -b --no-pager | grep -iE 'usb-prot|usbguard' | tail -n 15")[1])
+        print(f"  FAILED  USB lock (refused, allowed, usable): locked {locked}, unlocked {unlocked}\n{sticks.log()}", flush=True)
         problems.append("the USB lock does not work")
 
 

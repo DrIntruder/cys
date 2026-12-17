@@ -22,11 +22,24 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft* /etc/apt/sources.list.d/azure*  # not needed, and often down
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends python3-pytest python3-yaml python3-pil shellcheck \
             qemu-system-x86 qemu-system-arm ovmf ipxe-qemu
       - run: shellcheck auto/config scripts/*.sh config/hooks/normal/*-cys-*.hook.*
       - run: python3 -m pytest -q tests
+
+  updates:
+    name: Updates arrive, and fakes are refused
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - run: |
+          for image in debian:trixie mirror.gcr.io/library/debian:trixie public.ecr.aws/docker/library/debian:trixie; do
+            docker pull --quiet "$image" && break
+          done
+          docker run --rm -v "$PWD:/cys" -w /cys "$image" bash scripts/update_test.sh
 
   build:
     name: Build the ISO (${{ matrix.architecture }})
@@ -46,7 +59,13 @@ jobs:
           df -h /
       - uses: actions/checkout@v6
       - name: Build inside Debian 13
-        run: docker run --rm --privileged -v "$PWD:/cys" -w /cys debian:trixie bash scripts/build.sh
+        run: |
+          # Docker Hub sometimes refuses GitHub's machines. These are copies of the same official image.
+          for image in debian:trixie mirror.gcr.io/library/debian:trixie public.ecr.aws/docker/library/debian:trixie; do
+            docker pull --quiet "$image" && break
+          done
+          docker run --rm --privileged -v "$PWD:/cys" -w /cys \
+            -e CYS_VERSION="$(TZ=UTC git log -1 --date=format-local:%Y%m%d%H%M --format=%cd)" "$image" bash scripts/build.sh
       - uses: actions/upload-artifact@v6
         with:
           name: cys-iso-${{ matrix.architecture }}
@@ -90,6 +109,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft* /etc/apt/sources.list.d/azure*  # not needed, and often down
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends ${{ matrix.packages }} xorriso python3-pil
       - run: (cd out && sha256sum --check SHA256SUMS)
@@ -127,6 +147,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft* /etc/apt/sources.list.d/azure*  # not needed, and often down
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends ${{ matrix.packages }} qemu-utils xorriso python3-pil
       - run: python3 scripts/install_test.py out/*.iso --architecture ${{ matrix.architecture }} --slow ${{ matrix.slow }}

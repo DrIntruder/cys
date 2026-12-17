@@ -1,7 +1,5 @@
-
-# Cys Install Guard: look inside packages before "pip install" runs them. Python
-# reads this file each time it starts, so it does nothing unless pip was asked to
-# install something, and a problem in it never stops Python.
+# Cys Install Guard: look inside packages before "pip install" runs them.
+# python-start.py loads this when Python starts for pip.
 try:
     import sys as _sys
     _words = list(getattr(_sys, "orig_argv", []))

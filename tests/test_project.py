@@ -2,6 +2,7 @@
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -116,3 +117,18 @@ def test_the_installer_waits_for_slow_disks():
     for instance in settings["instances"]:
         job = yaml.safe_load((IMAGE / "etc/calamares/modules" / instance["config"]).read_text())
         assert job["timeout"] >= 900
+
+
+def test_the_package_holds_the_apps_and_leaves_out_the_installer():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import build_package
+    inside = set(build_package.files())
+    assert {"usr/bin/cys-center", "usr/lib/cys/cys/guard_js.py", "usr/libexec/cys-install-guard", "usr/lib/systemd/system/cys-watch.service"} <= inside
+    assert not [name for name in inside if "calamares" in name or name.startswith(("etc/skel", "var", "usr/share/keyrings"))]
+    assert "usr/libexec/cys-install" not in inside
+    assert build_package.units("usr/lib/systemd/user") == ["cys-alarm.path", "cys-usage.service", "cys-week-ready.timer"]
+
+
+def test_no_secret_key_is_in_the_project():
+    for path in ROOT.rglob("*.asc"):
+        assert "PRIVATE KEY" not in path.read_text(), path

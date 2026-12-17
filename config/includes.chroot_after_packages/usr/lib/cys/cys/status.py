@@ -103,7 +103,7 @@ def usb_lock():
     if wanted is None or service is None:
         return Check("USB lock", UNKNOWN, "Cys could not check the USB lock")
     if wanted == "true" and service == "active":
-        return Check("USB lock", OK, "New USB drives are refused while the screen is locked")
+        return Check("USB lock", OK, "New USB drives are refused at the sign-in screen and while the screen is locked")
     return Check("USB lock", PROBLEM, "The USB lock is off", "usb-lock")
 
 

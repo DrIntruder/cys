@@ -10,6 +10,10 @@ replace() {
 	cat > "$1"
 }
 
+# The same files as a package, so that updates can replace them later.
+dpkg --install --force-confnew /var/cache/cys/cys-desktop_*_all.deb
+rm -r /var/cache/cys
+
 replace /usr/lib/os-release < /usr/share/cys/os-release
 # live-build puts its own Debian copy in /etc while it works. Point back at ours.
 ln -sf ../usr/lib/os-release /etc/os-release
@@ -45,7 +49,7 @@ systemctl --global enable cys-alarm.path cys-usage.service cys-week-ready.timer
 # Install Guard steps in when pip is asked to install something, also inside
 # virtual environments, which all use this Python.
 for startup in /etc/python3.*/sitecustomize.py; do
-	{ cat "$startup"; cat /usr/share/cys/sitecustomize.py; } > /tmp/sitecustomize.py
+	{ cat "$startup"; cat /usr/share/cys/python-start.py; } > /tmp/sitecustomize.py
 	replace "$startup" < /tmp/sitecustomize.py
 	rm /tmp/sitecustomize.py
 	python3 -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' "$startup"
@@ -69,6 +73,16 @@ PYTHON
 greeter=/etc/gdm3/greeter.dconf-defaults
 sed -i "s|^#* *logo=.*|logo='/usr/share/plymouth/themes/cys/watermark.png'|" "$greeter"
 grep -q "^logo='/usr/share/plymouth/themes/cys/" "$greeter"
+
+# Before anyone has signed in, refuse new USB drives too. In this mode GNOME
+# still lets keyboards and mice through, and it goes back to refusing drives
+# only while the screen is locked when a person signs in.
+grep -q usb-protection-level "$greeter" || cat >> "$greeter" <<'GREETER'
+
+[org/gnome/desktop/privacy]
+usb-protection=true
+usb-protection-level='always'
+GREETER
 
 # 09_cys writes the start-up menu, so the stock list would only repeat it.
 dpkg-statoverride --list /etc/grub.d/10_linux > /dev/null ||

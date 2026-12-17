@@ -7,7 +7,7 @@ import threading
 from pathlib import Path
 
 sys.path.insert(0, "/usr/lib/cys")
-from cys import lab, replay  # noqa: E402
+from cys import lab, package, replay  # noqa: E402
 
 
 def report_only(path, seconds, page=None):
@@ -94,7 +94,7 @@ def show_window(path=None):
             self.last = Path(path)
             spinner = Adw.Spinner(width_request=48, height_request=48)
             self.content.set_child(status_page(
-                None, f"Running {self.last.name}", "Watching what it does for up to one minute. If it opens a window, use it as you normally would."
+                None, f"Running {self.last.name}", "Watching what it does, for up to one minute. A Python package can take three. If it opens a window, use it as you normally would."
                 " Close it to see the report.",
                 spinner, button("Stop Now", self.stop)))
             threading.Thread(target=self.work, args=(self.last,), daemon=True).start()
@@ -107,8 +107,9 @@ def show_window(path=None):
             def started(process):
                 self.process = process
             try:
-                result = lab.run(path, 60, started)
-            except lab.CannotRun as reason:
+                # Installing a package first takes a while on an old computer.
+                result = lab.run(path, 180 if package.is_package(path) else 60, started)
+            except (lab.CannotRun, package.Locked) as reason:
                 result = str(reason)
             except OSError as error:
                 result = f"Cys could not open this file: {error.strerror}"

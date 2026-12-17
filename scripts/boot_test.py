@@ -296,7 +296,7 @@ LAB_CHECKS = [
      f"{PRACTICE} > /tmp/report; cat /tmp/report; grep -q 'start itself' /tmp/report && "
      "grep -q practice-virus.example /tmp/report && grep -q 203.0.113.66 /tmp/report && grep -q 'Deleted 6 files' /tmp/report"),
     ("a bad Python package is installed and replayed",
-     BAD_PACKAGE + f"{OPEN} /tmp/bad-1.0.tar.gz --page /tmp/replay.html > /tmp/report; cat /tmp/report; grep -q 'your SSH keys' /tmp/report && "
+     BAD_PACKAGE + f"{OPEN} /tmp/bad-1.0.tar.gz --page /tmp/replay.html --seconds 170 > /tmp/report; cat /tmp/report; grep -q 'your SSH keys' /tmp/report && "
      "grep -q '203.0.113.77' /tmp/report && grep -q 'loaded it: bad' /tmp/report && grep -q 'T1552.004 Private Keys' /tmp/replay.html"),
     (SLOW_CHECK,
      "echo '<img src=http://hidden-in-the-page.example/a.png>' > /tmp/invoice.html; "

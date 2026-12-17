@@ -144,11 +144,14 @@ def plain(name):
 
 
 def looks_like(name):
-    """The well-known package a name could be mistaken for, or None."""
-    name = plain(name)
-    if name in WELL_KNOWN or len(name) < 4:
+    """The well-known Python package a name could be mistaken for, or None."""
+    return similar(plain(name), WELL_KNOWN)
+
+
+def similar(name, known_names):
+    if name in known_names or len(name) < 4:
         return None
-    for known in WELL_KNOWN:
+    for known in known_names:
         if len(known) < 4 or abs(len(known) - len(name)) > 1:
             continue
         swapped = sorted(known) == sorted(name) and sum(a != b for a, b in zip(known, name)) == 2
