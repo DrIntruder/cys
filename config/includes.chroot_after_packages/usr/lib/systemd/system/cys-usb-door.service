@@ -1,0 +1,21 @@
+[Unit]
+Description=Refuse new USB devices while nobody is signed in
+Requires=usbguard.service usbguard-dbus.service
+PartOf=usbguard.service
+After=usbguard.service usbguard-dbus.service systemd-logind.service
+Before=display-manager.service
+
+[Service]
+ExecStart=/usr/libexec/cys-usb-door
+Restart=on-failure
+RestartSec=2
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=usbguard.service

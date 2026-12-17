@@ -57,7 +57,7 @@ if [ "$1" = configure ]; then
 	if [ -n "$2" ]; then
 		if [ -d /run/systemd/system ]; then
 			systemctl daemon-reload || true
-			systemctl try-restart cys-watch.service || true
+			systemctl try-restart cys-watch.service cys-usb-door.service || true
 		fi
 		if [ -e /boot/grub/themes/cys ]; then
 			cp /usr/share/cys/boot-theme/* /boot/grub/themes/cys/
