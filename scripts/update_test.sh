@@ -43,13 +43,14 @@ check "a person's own change to a setting stays" grep -q "changed by a person" /
 publish 1~alpha.3
 sed -i 's/^Size: .*/Size: 1/' "$repository/dists/stable/main/binary-all/Packages"
 gzip -kf9 "$repository/dists/stable/main/binary-all/Packages"
-check "a changed list is refused" bash -c '! apt-get update -qq -o APT::Update::Error-Mode=any 2> /dev/null'
+refused() { ! apt-get update -qq -o APT::Update::Error-Mode=any 2> "$work/why" && grep -qi "$1" "$work/why"; }
+check "a changed list is refused" refused "hash sum mismatch\|unexpected size"
 
 mkdir "$work/thief"
 CYS_UPDATE_KEY=$(gpg --homedir "$work/thief" --batch --quiet --passphrase '' --quick-generate-key thief ed25519 sign never 2> /dev/null
 	gpg --homedir "$work/thief" --armor --export-secret-keys)
 publish 1~alpha.4
-check "an update signed by someone else is refused" bash -c '! apt-get update -qq -o APT::Update::Error-Mode=any 2> /dev/null'
+check "an update signed by someone else is refused" refused "signature\|NO_PUBKEY\|Missing key"
 unattended-upgrade || true
 check "nothing changed" test "$(installed)" = 1~alpha.2
 
