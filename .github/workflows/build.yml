@@ -3,7 +3,8 @@ name: Build Cys
 on:
   push:
     branches: [main, next]
-    paths-ignore: ["**.md"]
+    # Files that change nothing in the ISO.
+    paths-ignore: ["**.md", "LICENSE", ".github/workflows/release.yml", "scripts/collect_sources.sh", "scripts/snapshot_sources.py"]
   pull_request:
   workflow_dispatch:
 
