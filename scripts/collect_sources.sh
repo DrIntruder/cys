@@ -13,19 +13,10 @@ export DEBIAN_FRONTEND=noninteractive
 mkdir -p "$folder/debian"
 sort -u "$@" > "$folder/built-from.txt"
 
-cat > /etc/apt/sources.list.d/cys-source.sources <<'SOURCES'
-Types: deb-src
-URIs: http://deb.debian.org/debian
-Suites: trixie trixie-updates
-Components: main non-free-firmware
-Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
-
-Types: deb-src
-URIs: http://security.debian.org/debian-security
-Suites: trixie-security
-Components: main non-free-firmware
-Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
-SOURCES
+# Debian's image lists its archives already. Ask for their source too.
+sed -i -e 's/^Types: deb$/Types: deb deb-src/' -e 's/^Components: main$/Components: main non-free-firmware/' \
+	/etc/apt/sources.list.d/debian.sources
+grep -q deb-src /etc/apt/sources.list.d/debian.sources
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends dpkg-dev python3 ca-certificates > /dev/null
 
