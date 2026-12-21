@@ -3,8 +3,33 @@
 A Linux system that protects an ordinary person's computer from the moment it is installed, with nothing to configure.
 It is based on Debian 13 and uses the GNOME desktop.
 
-**Status: alpha.** Cys runs from its ISO and can be installed on a whole disk. Every build is installed and started in a
-virtual machine, but it has had little use on real computers. Keep a copy of anything important somewhere else.
+**Status: beta.** Cys runs from its ISO and can be installed on a whole disk. Every build is installed and started in a
+virtual machine, but it has had little use on real computers. Installing it erases the whole disk, so try it in a virtual
+machine first and keep a copy of anything important somewhere else.
+
+## Download
+
+Get Cys from the [Releases page](https://github.com/DrIntruder/cys/releases/latest). No account is needed.
+
+| Your computer | File |
+| --- | --- |
+| Windows or Linux PC, or an older Intel Mac | `cys-…-amd64.iso` |
+| Mac with an Apple chip (M1 or later), in a virtual machine | `cys-…-arm64.iso` |
+
+To check that the download is complete and unchanged, compare its fingerprint with the one in `SHA256SUMS`:
+
+| On | Run |
+| --- | --- |
+| Linux | `sha256sum -c SHA256SUMS --ignore-missing` |
+| Mac | `shasum -a 256 -c SHA256SUMS --ignore-missing` |
+| Windows (PowerShell) | `Get-FileHash cys-…-amd64.iso`, then compare it by eye |
+
+When `SHA256SUMS.asc` is there too, it proves the fingerprints came from the Cys project:
+`gpg --verify SHA256SUMS.asc`, after `gpg --import cys-updates.asc` from the
+[updates folder](https://github.com/DrIntruder/cys/tree/main/updates).
+
+To put Cys on a USB stick for a real PC, use [balenaEtcher](https://etcher.balena.io/) or
+[Rufus](https://rufus.ie/) and choose the `amd64` file.
 
 ## What protects you
 
@@ -29,6 +54,8 @@ Open **Cys Center** to see whether each one is working.
 
 ## Build it on GitHub
 
+Anyone can build their own Cys from this project.
+
 1. Create a **public** repository on GitHub and put these files in it.
 2. Open the **Actions** tab. The **Build Cys** run starts by itself after each push to `main`.
 3. When it finishes, open the run and download the ISO for your computer
@@ -44,11 +71,11 @@ The run also starts each ISO in a virtual machine, installs it, and checks the r
 
 ## Try it on a PC with VirtualBox
 
-Unzip `cys-iso-amd64`, then create a virtual machine:
+Download the `amd64` file, then create a virtual machine:
 
 | Setting | Value |
 | --- | --- |
-| ISO image | `cys-1-alpha-amd64.iso`, with unattended installation skipped |
+| ISO image | the `amd64` file, with unattended installation skipped |
 | Type and version | Linux, Debian (64-bit) |
 | Memory | 4096 MB |
 | Processors | 2 |
@@ -58,8 +85,8 @@ Unzip `cys-iso-amd64`, then create a virtual machine:
 
 ## Try it on an Apple chip Mac with VMware Fusion
 
-1. Unzip `cys-iso-arm64`.
-2. Choose **File > New**, then **Install from disc or image**, and select `cys-1-alpha-arm64.iso`.
+1. Download the `arm64` file.
+2. Choose **File > New**, then **Install from disc or image**, and select it.
 3. For the operating system, choose **Linux**, then the newest **Debian 64-bit Arm** in the list.
 4. Before starting it, open the settings and give it 4096 MB of memory and 2 processors.
 
@@ -144,4 +171,13 @@ The ISO appears in `out/`.
 
 Run the quick checks with `python3 -m pytest tests`.
 
-Cys is an independent project. It is not affiliated with or endorsed by Debian.
+## Licence and source code
+
+Cys's own files are free software under the [GNU General Public License, version 3 or later](LICENSE).
+
+Each ISO also holds software from Debian and many other projects, each under its own licence. The licences are in
+`/usr/share/doc/*/copyright` on a running Cys. Every release offers the source code of all of it: the files named
+`cys-…-source.tar.part…` on the Releases page. Join and unpack them with `cat cys-*-source.tar.part* | tar -x`.
+
+Cys is based on *Debian*, but it is an independent project. It is not part of Debian, and Debian does not endorse it.
+*Debian* is a registered trademark of Software in the Public Interest, Inc.

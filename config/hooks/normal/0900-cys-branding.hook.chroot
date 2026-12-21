@@ -17,8 +17,8 @@ rm -r /var/cache/cys
 replace /usr/lib/os-release < /usr/share/cys/os-release
 # live-build puts its own Debian copy in /etc while it works. Point back at ours.
 ln -sf ../usr/lib/os-release /etc/os-release
-printf 'CYS Linux 1 (alpha) \\n \\l\n\n' | replace /etc/issue
-printf 'CYS Linux 1 (alpha)\n' | replace /etc/issue.net
+printf 'CYS Linux 1 (beta) \\n \\l\n\n' | replace /etc/issue
+printf 'CYS Linux 1 (beta)\n' | replace /etc/issue.net
 : > /etc/motd
 
 replace /etc/skel/.face < /usr/share/cys/avatar.png
@@ -96,3 +96,7 @@ sed -e "s|^Name=.*|Name=Cys|" \
 	/usr/share/plymouth/themes/spinner/spinner.plymouth > "$theme/cys.plymouth"
 grep -q "^ImageDir=$theme$" "$theme/cys.plymouth"
 printf '[Daemon]\nTheme=cys\n' > /etc/plymouth/plymouthd.conf
+
+# What this Cys is made from: every Debian source package and its version. The
+# release offers these sources for download, as the GPL asks.
+dpkg-query -W -f '${source:Package} ${source:Version}\n' | grep -v '^cys-desktop ' | sort -u > /usr/share/cys/built-from.txt

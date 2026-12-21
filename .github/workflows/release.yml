@@ -1,0 +1,101 @@
+name: Make a release
+
+# Started by hand. It takes the newest build of main that passed every check,
+# and makes a DRAFT release from it with the source code. Only people who can
+# change this repository see a draft, until someone presses Publish.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, such as 1.0-beta.1"
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency: { group: release }
+
+jobs:
+  release:
+    name: Draft release ${{ inputs.version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+      CYS_UPDATE_KEY: ${{ secrets.CYS_UPDATE_KEY }}
+      WORK: /mnt/release
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check the version
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?$ ]] || { echo "::error::Write the version like 1.0-beta.1"; exit 1; }
+          if gh release view "v$VERSION" --json isDraft -q .isDraft 2>/dev/null | grep -q false; then
+            echo "::error::v$VERSION is already published. Choose a new version."; exit 1
+          fi
+      - name: Find the newest build of main that passed every check
+        run: |
+          read -r run commit < <(gh run list -w build.yml -b main -e push -s success -L 1 --json databaseId,headSha -q '.[0] | "\(.databaseId) \(.headSha)"')
+          [ -n "$run" ] || { echo "::error::No build of main has passed every check yet."; exit 1; }
+          echo "Using build $run of commit $commit"
+          echo "RUN=$run" >> "$GITHUB_ENV"; echo "COMMIT=$commit" >> "$GITHUB_ENV"
+      - name: Get the ISO files
+        run: |
+          sudo mkdir -p "$WORK"; sudo chown "$USER" "$WORK"; df -h /mnt
+          gh run download "$RUN" -n cys-iso-amd64 -n cys-iso-arm64 -D "$WORK/build"
+          mkdir "$WORK/out"
+          for architecture in amd64 arm64; do
+            iso=$(find "$WORK/build/cys-iso-$architecture" -name '*.iso')
+            mv "$iso" "$WORK/out/cys-$VERSION-$architecture.iso"
+            size=$(stat -c %s "$WORK/out/cys-$VERSION-$architecture.iso")
+            if [ "$size" -ge 2147483648 ]; then
+              echo "::error::The $architecture ISO is $size bytes. GitHub only takes release files under 2 GiB."; exit 1
+            fi
+          done
+          (cd "$WORK/out" && sha256sum ./*.iso | sed 's| \./| |' > SHA256SUMS && cat SHA256SUMS)
+      - name: Sign the fingerprints
+        if: env.CYS_UPDATE_KEY != '' && hashFiles('updates/cys-updates.asc') != ''
+        run: |
+          home=$(mktemp -d)
+          printf '%s\n' "$CYS_UPDATE_KEY" | gpg --homedir "$home" --batch --quiet --import
+          gpg --homedir "$home" --batch --armor --detach-sign -o "$WORK/out/SHA256SUMS.asc" "$WORK/out/SHA256SUMS"
+          gpg --homedir "$home" --batch --verify "$WORK/out/SHA256SUMS.asc" "$WORK/out/SHA256SUMS"
+          cp updates/cys-updates.asc "$WORK/out/"
+          gpgconf --homedir "$home" --kill all; rm -rf "$home"
+      - name: Download the source code of everything in the ISO files
+        run: |
+          for image in debian:trixie mirror.gcr.io/library/debian:trixie public.ecr.aws/docker/library/debian:trixie; do
+            docker pull --quiet "$image" && break
+          done
+          docker run --rm -v "$PWD:/cys:ro" -v "$WORK:/work" "$image" \
+            bash /cys/scripts/collect_sources.sh /work/source/cys-$VERSION-source \
+            /work/build/cys-iso-amd64/built-from-amd64.txt /work/build/cys-iso-arm64/built-from-arm64.txt
+          sudo chown -R "$USER" "$WORK/source"
+          # Release files must be under 2 GiB, so the source comes in parts.
+          tar -C "$WORK/source" -cf - "cys-$VERSION-source" | split -b 1900M -d -a 2 - "$WORK/out/cys-$VERSION-source.tar.part"
+          sudo rm -rf "$WORK/source"
+          ls -l "$WORK/out"
+      - name: Make the draft release
+        run: |
+          notes=$WORK/notes.md
+          sed "s/VERSION/$VERSION/g" .github/release-notes.md > "$notes"
+          if [ -f "$WORK/out/SHA256SUMS.asc" ]; then
+            signed='`SHA256SUMS.asc` proves the fingerprints came from the Cys project: `gpg --import cys-updates.asc`, then `gpg --verify SHA256SUMS.asc`.'
+            updates='Cys installs Debian'"'"'s security updates, and updates to its own apps, by itself.'
+          else
+            signed=''
+            updates='**Test release:** this Cys installs Debian'"'"'s security updates by itself, but not updates to its own apps, such as Cys Center. A later version will need a new install to get them.'
+          fi
+          python3 - "$notes" "$signed" "$updates" <<'PY'
+          import sys
+          from pathlib import Path
+          notes = Path(sys.argv[1])
+          notes.write_text(notes.read_text().replace("SIGNED", sys.argv[2]).replace("UPDATES", sys.argv[3]))
+          PY
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            gh release delete "v$VERSION" --yes  # an earlier draft of the same version
+          fi
+          gh release create "v$VERSION" --draft --prerelease --target "$COMMIT" --title "Cys $VERSION" \
+            --notes-file "$notes" "$WORK"/out/*
+          echo "::notice::The draft is ready on the Releases page. Nobody else can see it until it is published."

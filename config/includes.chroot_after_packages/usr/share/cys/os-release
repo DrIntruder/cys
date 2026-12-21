@@ -1,7 +1,7 @@
-PRETTY_NAME="CYS Linux 1 (alpha)"
+PRETTY_NAME="CYS Linux 1 (beta)"
 NAME="CYS Linux"
 VERSION_ID="1"
-VERSION="1 (alpha)"
+VERSION="1 (beta)"
 VERSION_CODENAME=trixie
 DEBIAN_CODENAME=trixie
 ID=cys

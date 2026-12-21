@@ -26,7 +26,7 @@ chmod -R u=rwX,go=rX config
 # The image installs Cys's own apps as a package, so that updates can replace it.
 includes=config/includes.chroot_after_packages
 rm -rf "$includes/var/cache/cys"
-python3 scripts/build_package.py "1~alpha.${CYS_VERSION:-$(date -u +%Y%m%d%H%M)}" "$includes/var/cache/cys"
+python3 scripts/build_package.py "1~beta.${CYS_VERSION:-$(date -u +%Y%m%d%H%M)}" "$includes/var/cache/cys"
 
 # Updates need the owner's key. Until it is there, Cys does not look for any.
 if [ -f updates/cys-updates.asc ]; then
@@ -44,11 +44,16 @@ fi
 lb config
 scripts/prepare_bootloaders.sh
 
+# Bigger blocks, and a filter for program code on PCs, make the image smaller.
+MKSQUASHFS_OPTIONS="-b 1M"
+[ "$(dpkg --print-architecture)" = amd64 ] && MKSQUASHFS_OPTIONS="$MKSQUASHFS_OPTIONS -Xbcj x86"
+export MKSQUASHFS_OPTIONS
+
 mkdir -p out
 lb build 2>&1 | tee out/build.log
 
 architecture=$(dpkg --print-architecture)
-name=cys-1-alpha-$architecture.iso
+name=cys-1-beta-$architecture.iso
 iso=$(find . -maxdepth 1 -name "cys-$architecture*.iso" -size +0)
 if [ ! -f "$iso" ]; then
 	echo "The build finished without producing an ISO. See out/build.log." >&2
@@ -56,4 +61,11 @@ if [ ! -f "$iso" ]; then
 fi
 mv "$iso" "out/$name"
 (cd out && sha256sum "$name" > SHA256SUMS)
+# The Debian source packages this image is made from, for the release's source download.
+cp chroot/usr/share/cys/built-from.txt "out/built-from-$architecture.txt"
+# GitHub refuses release files of 2 GiB or more.
+size=$(stat -c %s "out/$name")
+if [ "$size" -ge 2000000000 ]; then
+	echo "::warning::The ISO is $size bytes. A release needs it under 2000000000."
+fi
 ls -lh out

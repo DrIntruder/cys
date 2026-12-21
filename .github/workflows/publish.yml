@@ -33,7 +33,7 @@ jobs:
           fi
           sudo apt-get install --yes --no-install-recommends apt-utils
           version=$(TZ=UTC git log -1 --date=format-local:%Y%m%d%H%M --format=%cd)
-          python3 scripts/build_package.py "1~alpha.$version" /tmp/package
+          python3 scripts/build_package.py "1~beta.$version" /tmp/package
           git fetch --depth 1 origin updates && git worktree add -B updates /tmp/updates origin/updates ||
             git worktree add --orphan -b updates /tmp/updates
           bash scripts/make_repository.sh /tmp/package/*.deb /tmp/updates
@@ -42,5 +42,5 @@ jobs:
           gpgv --keyring /tmp/public.gpg /tmp/updates/dists/stable/InRelease
           cd /tmp/updates
           git add -A
-          git -c user.name="Cys updates" -c user.email="harry@users.noreply.github.com" commit -qm "cys-desktop 1~alpha.$version" || exit 0
+          git -c user.name="Cys updates" -c user.email="harry@users.noreply.github.com" commit -qm "cys-desktop 1~beta.$version" || exit 0
           git push origin updates

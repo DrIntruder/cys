@@ -10,9 +10,9 @@ navigation: widget
 strings:
   productName: "CYS Linux"
   shortProductName: "Cys"
-  version: "1 (alpha)"
+  version: "1 (beta)"
   shortVersion: "1"
-  versionedName: "CYS Linux 1 (alpha)"
+  versionedName: "CYS Linux 1 (beta)"
   shortVersionedName: "Cys 1"
   bootloaderEntryName: "CYS Linux"
 images:
