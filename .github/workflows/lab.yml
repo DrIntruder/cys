@@ -4,19 +4,16 @@ on:
     branches: [design-lab]
 permissions: { contents: read, actions: read }
 jobs:
-  try:
-    strategy:
-      fail-fast: false
-      matrix:
-        n: [1, 2, 3]
-    name: signin${{ matrix.n }}
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
-    env: { GH_TOKEN: "${{ github.token }}", WORK: . }
+  sources:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env: { GH_TOKEN: "${{ github.token }}" }
     steps:
       - uses: actions/checkout@v6
       - run: |
-          sudo rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*azure*
-          sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends qemu-system-arm qemu-efi-aarch64 ipxe-qemu qemu-utils xorriso python3-pil
-      - run: gh run download 49985480533 -n cys-iso-arm64 -D iso
-      - run: python3 lab/signin.py iso/*.iso
+          sudo mkdir -p /mnt/w; sudo chown $USER /mnt/w; df -h /mnt /
+          gh run download 50732047487 -n cys-iso-amd64 -n cys-iso-arm64 -D /mnt/w/build
+          rm /mnt/w/build/*/*.iso; wc -l /mnt/w/build/*/*.txt; head -3 /mnt/w/build/*/built-from-amd64.txt
+          time docker run --rm -v "$PWD:/cys:ro" -v /mnt/w:/work debian:trixie bash /cys/scripts/collect_sources.sh /work/source/cys-test-source /work/build/cys-iso-amd64/built-from-amd64.txt /work/build/cys-iso-arm64/built-from-arm64.txt
+          cat /mnt/w/source/missing.txt 2>/dev/null; cat /mnt/w/source/cys-test-source/missing.txt; ls /mnt/w/source/cys-test-source/debian | wc -l; du -sh /mnt/w/source/cys-test-source/debian
+          ls -S -l /mnt/w/source/cys-test-source/debian | head -8; df -h /mnt
